@@ -1,10 +1,15 @@
 const backgroundReduced=matchMedia('(prefers-reduced-motion: reduce)');
 const morphCanvas=document.querySelector('#gradient-morph');
 let morphReady=false;
+const mobileEffects=matchMedia('(hover: none) and (pointer: coarse)').matches||matchMedia('(max-width: 700px)').matches;
+const mobileLowPower=mobileEffects&&(navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2||navigator.connection?.saveData);
+let mobileQuality=mobileLowPower?0:1;
+let morphVersion=0;
+const gradientW=mobileEffects?720:2160,gradientH=mobileEffects?480:1440;
 try{
  const mg=morphCanvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false});
  if(!mg)throw Error('WebGL unavailable');
- morphCanvas.width=2160;morphCanvas.height=1440;
+ morphCanvas.width=gradientW;morphCanvas.height=gradientH;
  const compile=(type,source)=>{const sh=mg.createShader(type);mg.shaderSource(sh,source);mg.compileShader(sh);if(!mg.getShaderParameter(sh,mg.COMPILE_STATUS))throw Error(mg.getShaderInfoLog(sh));return sh};
  const pr=mg.createProgram();
  mg.attachShader(pr,compile(mg.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
@@ -39,7 +44,7 @@ try{
  const buf=mg.createBuffer();mg.bindBuffer(mg.ARRAY_BUFFER,buf);mg.bufferData(mg.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),mg.STATIC_DRAW);
  const pos=mg.getAttribLocation(pr,'p');mg.enableVertexAttribArray(pos);mg.vertexAttribPointer(pos,2,mg.FLOAT,false,0,0);
  // A single full-size random texture: no coordinate hash, tiling or repeated pattern.
- const grainBytes=new Uint8Array(2160*1440);
+ const grainBytes=new Uint8Array(gradientW*gradientH);
  // Precalculate the two Box-Muller terms once, rather than evaluating
  // millions of logarithms and cosines during each document startup.
  const radius=new Float64Array(65536), cosine=new Float64Array(65536);
@@ -49,10 +54,29 @@ try{
  for(let i=0;i<grainBytes.length;i++){const u=nextNoise(),v=nextNoise();grainBytes[i]=Math.round(Math.max(0,Math.min(255,128+19*radius[u]*cosine[v])));}
  const noiseTex=mg.createTexture();mg.activeTexture(mg.TEXTURE0);mg.bindTexture(mg.TEXTURE_2D,noiseTex);
  mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_MIN_FILTER,mg.NEAREST);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_MAG_FILTER,mg.NEAREST);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_WRAP_S,mg.CLAMP_TO_EDGE);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_WRAP_T,mg.CLAMP_TO_EDGE);
- mg.texImage2D(mg.TEXTURE_2D,0,mg.LUMINANCE,2160,1440,0,mg.LUMINANCE,mg.UNSIGNED_BYTE,grainBytes);mg.uniform1i(mg.getUniformLocation(pr,'filmNoise'),0);
- const clock=mg.getUniformLocation(pr,'t');mg.uniform2f(mg.getUniformLocation(pr,'size'),2160,1440);mg.viewport(0,0,2160,1440);
+ mg.texImage2D(mg.TEXTURE_2D,0,mg.LUMINANCE,gradientW,gradientH,0,mg.LUMINANCE,mg.UNSIGNED_BYTE,grainBytes);mg.uniform1i(mg.getUniformLocation(pr,'filmNoise'),0);
+ const clock=mg.getUniformLocation(pr,'t');mg.uniform2f(mg.getUniformLocation(pr,'size'),gradientW,gradientH);mg.viewport(0,0,gradientW,gradientH);
  let prev=-100;const start=performance.now();let epoch=Date.now();try{const saved=Number(sessionStorage.getItem("vidrata-gradient-epoch"));if(saved>0&&saved<=epoch)epoch=saved;else sessionStorage.setItem("vidrata-gradient-epoch",String(epoch))}catch(e){}
- function morph(now){if(now-prev>=33){mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;if(!morphReady){morphReady=true;morphCanvas.classList.add("ready");}}if(!backgroundReduced.matches)requestAnimationFrame(morph);}
+ let gradientTimer=0,slowFrames=0,lastTick=0;
+ function morph(now){
+  if(document.hidden&&mobileEffects)return;
+  const interval=mobileEffects?1000/(mobileQuality===1?24:12):33;
+  if(now-prev>=interval-1){
+   mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));
+   mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;morphVersion++;
+   if(!morphReady){morphReady=true;morphCanvas.classList.add("ready");}
+  }
+  if(mobileEffects&&lastTick&&mobileQuality===1){
+   slowFrames=now-lastTick>85?slowFrames+1:Math.max(0,slowFrames-1);
+   if(slowFrames>=8)mobileQuality=0;
+  }
+  lastTick=now;
+  if(!backgroundReduced.matches&&(!mobileEffects||mobileQuality!==0)){
+   if(mobileEffects)gradientTimer=setTimeout(()=>requestAnimationFrame(morph),Math.max(0,interval-12));
+   else requestAnimationFrame(morph);
+  }
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(gradientTimer);lastTick=0;}else if(mobileEffects&&!backgroundReduced.matches){clearTimeout(gradientTimer);requestAnimationFrame(morph);}});
  morph(start);
 }catch(err){morphCanvas.style.display='none';}
 

@@ -15,28 +15,32 @@ const reflectionMask='url("'+effectAsset('glasses.png')+'")';
 reflection.style.maskImage=reflectionMask;
 reflection.style.webkitMaskImage=reflectionMask;
 const reflectionEpoch=performance.now();
+let reflectionTimer=0;
 let glintCenter=-.2,glintAlpha=0;
-function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Math.max(0,Math.min(1,(phase-.89)/.11));glintCenter=.30+.40*t;glintAlpha=reduced.matches?0:Math.sin(Math.PI*t);reflection.style.setProperty('--glint',(glintCenter*100)+'%');reflection.style.setProperty('--glint-alpha',glintAlpha);if(!reduced.matches)requestAnimationFrame(reflect);}
+function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Math.max(0,Math.min(1,(phase-.89)/.11));glintCenter=.30+.40*t;glintAlpha=reduced.matches?0:Math.sin(Math.PI*t);reflection.style.setProperty('--glint',(glintCenter*100)+'%');reflection.style.setProperty('--glint-alpha',glintAlpha);if(!reduced.matches&&(!mobileEffects||!document.hidden)){if(mobileEffects&&phase<.89){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),Math.max(16,(.89-phase)*20000));}else if(mobileEffects){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),25);}else requestAnimationFrame(reflect);}}
 reflect(performance.now());
+document.addEventListener("visibilitychange",()=>{if(mobileEffects){clearTimeout(reflectionTimer);if(!document.hidden)reflect(performance.now());}});
 // Each lens is its own small, reset-on-reload Easter egg.
 const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer'),bc=breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
 const lensCenters=[[438,404],[590,401]];
 const composite=document.querySelector('.portrait-composite'),compositeCtx=composite.getContext('2d');
+if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1024;breakCanvas.height=683;}
 function composePortrait(){
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
  compositeCtx.filter='brightness(1.10) contrast(1.10)';compositeCtx.drawImage(portrait,0,0,w,h);compositeCtx.filter='none';
- for(let i=0;i<2;i++)if(!states[i].broken)compositeCtx.drawImage(lensOverlay,i*w/2,0,w/2,h,i*w/2,0,w/2,h);
+ for(let i=0;i<2;i++)if(!states[i].broken)compositeCtx.drawImage(lensOverlay,i*lensOverlay.naturalWidth/2,0,lensOverlay.naturalWidth/2,lensOverlay.naturalHeight,i*w/2,0,w/2,h);
  composite.parentElement.classList.add('composited');composite.dispatchEvent(new Event('portraitupdated'));
 }
 portrait.addEventListener('load',composePortrait);lensOverlay.addEventListener('load',composePortrait);composePortrait();
 
 const hitMask=document.createElement('canvas');hitMask.width=W;hitMask.height=H;const hc=hitMask.getContext('2d',{willReadFrequently:true});
-const cracks=document.createElement('canvas');cracks.width=W*2;cracks.height=H*2;const cc=cracks.getContext('2d');bc.scale(2,2);cc.scale(2,2);
-const shardGlass=document.createElement('canvas');shardGlass.width=W*2;shardGlass.height=H*2;const sg=shardGlass.getContext('2d');
+const bufferScale=mobileEffects?1:2;
+const cracks=document.createElement('canvas');cracks.width=W*bufferScale;cracks.height=H*bufferScale;const cc=cracks.getContext('2d');bc.scale(bufferScale,bufferScale);cc.scale(bufferScale,bufferScale);
+const shardGlass=document.createElement('canvas');shardGlass.width=W*bufferScale;shardGlass.height=H*bufferScale;const sg=shardGlass.getContext('2d');
 let maskReady=false,breakFrame=0,audioCtx;
-function prepareMask(){hc.clearRect(0,0,W,H);hc.drawImage(lensOverlay,0,0,W,H);sg.clearRect(0,0,W*2,H*2);sg.drawImage(lensOverlay,0,0,W*2,H*2);sg.globalCompositeOperation='source-in';sg.fillStyle='rgba(146,40,51,.33)';sg.fillRect(0,0,W*2,H*2);sg.globalCompositeOperation='source-over';maskReady=true;}
+function prepareMask(){hc.clearRect(0,0,W,H);hc.drawImage(lensOverlay,0,0,W,H);sg.clearRect(0,0,W*bufferScale,H*bufferScale);sg.drawImage(lensOverlay,0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-in';sg.fillStyle='rgba(146,40,51,.33)';sg.fillRect(0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-over';maskReady=true;}
 if(lensOverlay.complete&&lensOverlay.naturalWidth)prepareMask();else lensOverlay.addEventListener('load',prepareMask,{once:true});
 const glassRecording=new Audio(effectAsset('glass-break-trimmed.wav'));glassRecording.preload='auto';glassRecording.volume=.324;
 let glassBuffer=null;
@@ -72,7 +76,7 @@ function shatter(i,x,y){
  const st=states[i];st.broken=true;st.lines=[];hideBroken();glassSound();
  if(!reduced.matches){
  const [cx,cy]=lensCenters[i],seeds=[];
- for(let row=0;row<5;row++)for(let col=0;col<7;col++)seeds.push([cx-60+col*20+(Math.random()-.5)*17,cy-42+row*21+(Math.random()-.5)*16]);
+ const rows=mobileEffects?3:5,cols=mobileEffects?5:7;for(let row=0;row<rows;row++)for(let col=0;col<cols;col++)seeds.push([cx-60+col*120/(cols-1)+(Math.random()-.5)*17,cy-42+row*84/(rows-1)+(Math.random()-.5)*16]);
  for(const a of seeds){let poly=[[cx-75,cy-58],[cx+75,cy-58],[cx+75,cy+58],[cx-75,cy+58]];
  for(const b of seeds)if(a!==b&&poly.length)poly=cutCell(poly,a,b);
  if(poly.length<3)continue;
@@ -110,7 +114,7 @@ site.addEventListener('pointerdown',e=>{
 const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(gl){
  const vertex=`attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}`;
- const fragment=`precision highp float;
+ let fragment=`precision highp float;
  uniform vec2 resolution;uniform vec4 rect;uniform sampler2D photo;uniform sampler2D backdrop;uniform sampler2D inkLight;uniform sampler2D lensMask;uniform vec2 lensGlint;uniform vec2 lensBroken;uniform vec4 bgRect;
  uniform vec3 drops[6];uniform float time;uniform float power;uniform vec4 pulses[6];
  float field(vec2 p){
@@ -189,6 +193,15 @@ if(gl){
  color=(color*hoverAlpha+pulseColor*pulseAlpha*(1.-hoverAlpha))/max(combined,.0001);
  gl_FragColor=vec4(color,combined);
  }`;
+ if(mobileEffects){
+  // The cursor blob was retired: remove its unused per-pixel branch on touch devices.
+  fragment=fragment.replace('for(int j=-2;j<=2;j++){for(int i=-2;i<=2;i++){edge=min(edge,texture2D(photo,uv+vec2(float(i),float(j))*px*1.25).a);}}','edge=min(edge,texture2D(photo,uv+vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv-vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv+vec2(0.,px.y)).a);edge=min(edge,texture2D(photo,uv-vec2(0.,px.y)).a);');
+  fragment=fragment.replace(/  float rim=smoothstep[\s\S]*?gl_FragColor=vec4\(color,combined\);/, `if(pulseBand+pulseRim<.001){gl_FragColor=vec4(0.);return;}
+  vec2 pulseUV=uv+clamp(displacement,vec2(-.085),vec2(.085));
+  vec3 pulsePx=sceneAt(rect.xy+pulseUV*rect.zw);
+  vec3 pulseColor=mix(pulsePx,vec3(.83),clamp(pulseRim*.16,0.,1.));
+  gl_FragColor=vec4(pulseColor,smoothstep(.015,.30,pulseBand));`);
+ }
  function shader(type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
  try{
  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
@@ -229,11 +242,11 @@ if(gl){
    const key=title+'|'+color;
    if(glyphCache.has(key))return glyphCache.get(key);
    const tmp=document.createElement('canvas'),ctx=tmp.getContext('2d',{willReadFrequently:true});
-   const font='italic 900 240px Arial';
+   const glyphScale=mobileEffects?.5:1;const font='italic 900 '+240*glyphScale+'px Arial';
    ctx.font=font;
-   tmp.width=Math.ceil(ctx.measureText(title).width)+160;tmp.height=400;
+   tmp.width=Math.ceil(ctx.measureText(title).width)+160*glyphScale;tmp.height=400*glyphScale;
    ctx.font=font;ctx.textBaseline='alphabetic';ctx.fillStyle=color;
-   ctx.fillText(title,80,300);
+   ctx.fillText(title,80*glyphScale,300*glyphScale);
    const w=tmp.width,h=tmp.height,data=ctx.getImageData(0,0,w,h).data;
    let l=w,t=h,r=-1,b=-1;
    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>8){
@@ -244,13 +257,15 @@ if(gl){
    if(r>=l&&b>=t)glyph.getContext('2d').drawImage(tmp,l,t,glyph.width,glyph.height,0,0,glyph.width,glyph.height);
    // Normalize against the uppercase cap line, not the title's descenders.
    const capHeight=ctx.measureText('H').actualBoundingBoxAscent;
-   const result={image:glyph,top:t,baseline:300,capHeight};
-   glyphCache.set(key,result);return result;
+   const result={image:glyph,top:t,baseline:300*glyphScale,capHeight};
+   if(mobileEffects&&glyphCache.size>=8)glyphCache.delete(glyphCache.keys().next().value);glyphCache.set(key,result);return result;
  }
 
  function paintLight(now,b,r){
    const w=Math.max(1,Math.round(b.width)),h=Math.max(1,Math.round(b.height));
-   if(lightCanvas.width!==w||lightCanvas.height!==h){lightCanvas.width=scratch.width=w;lightCanvas.height=scratch.height=h;}
+   const inkScale=mobileEffects?(mobileQuality?.75:.5):1;const iw=Math.max(1,Math.round(w*inkScale)),ih=Math.max(1,Math.round(h*inkScale));
+   if(lightCanvas.width!==iw||lightCanvas.height!==ih){lightCanvas.width=scratch.width=iw;lightCanvas.height=scratch.height=ih;}
+   lightCtx.setTransform(iw/w,0,0,ih/h,0,0);sc.setTransform(iw/w,0,0,ih/h,0,0);
    lightCtx.clearRect(0,0,w,h);
    const band=Math.max(7,r.width*.015);
    for(const q of pulseStates){
@@ -277,7 +292,7 @@ if(gl){
        g.addColorStop(0,'transparent');
        for(const [offset,alpha] of stops)g.addColorStop(Math.max(0,Math.min(1,(radius+offset*band)/outer)),'rgba(0,0,0,'+alpha*strength+')');
        sc.fillStyle=g;sc.fillRect(0,0,w,h);sc.globalCompositeOperation='source-over';
-       lightCtx.drawImage(scratch,0,0);
+       lightCtx.drawImage(scratch,0,0,w,h);
      }
      // Diffuse afterglow lingers just behind the moving bright glass rim.
      const spill=20/band;
@@ -287,9 +302,12 @@ if(gl){
    }
    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,inkTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lightCanvas);gl.activeTexture(gl.TEXTURE0);
  }
+ let lastPulseRender=-Infinity,lastMorphVersion=-1,slowPulseFrames=0;
  function render(now){
  frame=0;if(!ready)return;
- const b=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,1.5);
+ if(mobileEffects&&now-lastPulseRender<(mobileQuality?32:40)){frame=requestAnimationFrame(render);return;}
+ if(mobileEffects&&now-lastPulseRender>80&&now-lastPulseRender<200){if(++slowPulseFrames>=5)mobileQuality=0;}else slowPulseFrames=Math.max(0,slowPulseFrames-1);lastPulseRender=now;
+ const b=canvas.getBoundingClientRect(),dpr=mobileEffects?(mobileQuality?.9:.65):Math.min(devicePixelRatio||1,1.5);
  const impactAge=Number.isFinite(lastClick)?Math.max(0,now-lastClick):420;
  const kick=impactAge<420?Math.exp(-impactAge/115):0;
  const sx=kick>0?kick*(5*Math.cos(impactAge*.055)-2*Math.sin(impactAge*.031)):0;
@@ -305,7 +323,7 @@ if(gl){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
  const values=new Float32Array(18);
  const opacity=0;
- if(morphReady){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bgTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,morphCanvas);gl.activeTexture(gl.TEXTURE0);}
+ if(morphReady&&(!mobileEffects||lastMorphVersion!==morphVersion)){lastMorphVersion=morphVersion;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bgTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,morphCanvas);gl.activeTexture(gl.TEXTURE0);}
  const gr=site.querySelector(".grain").getBoundingClientRect();
  const cover=Math.max(gr.width/bgImage.naturalWidth,gr.height/bgImage.naturalHeight);
  const bw=bgImage.naturalWidth*cover,bh=bgImage.naturalHeight*cover;
