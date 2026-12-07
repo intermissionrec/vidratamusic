@@ -21,11 +21,11 @@ function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Ma
 reflect(performance.now());
 document.addEventListener("visibilitychange",()=>{if(mobileEffects){clearTimeout(reflectionTimer);if(!document.hidden)reflect(performance.now());}});
 // Each lens is its own small, reset-on-reload Easter egg.
-const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer'),bc=breakCanvas.getContext('2d');
+const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer'),bc=mobileEffects?null:breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
 const lensCenters=[[438,404],[590,401]];
 const composite=document.querySelector('.portrait-composite'),compositeCtx=composite.getContext('2d');
-if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1024;breakCanvas.height=683;}
+if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1;breakCanvas.height=1;breakCanvas.style.display="none";canvas.style.display="none";}
 function composePortrait(){
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
@@ -35,6 +35,8 @@ function composePortrait(){
 }
 portrait.addEventListener('load',composePortrait);lensOverlay.addEventListener('load',composePortrait);composePortrait();
 
+const glassHits=new WeakSet();
+if(!mobileEffects){
 const hitMask=document.createElement('canvas');hitMask.width=W;hitMask.height=H;const hc=hitMask.getContext('2d',{willReadFrequently:true});
 const bufferScale=mobileEffects?1:2;
 const cracks=document.createElement('canvas');cracks.width=W*bufferScale;cracks.height=H*bufferScale;const cc=cracks.getContext('2d');bc.scale(bufferScale,bufferScale);cc.scale(bufferScale,bufferScale);
@@ -100,7 +102,6 @@ function drawBreak(now){
  bc.globalCompositeOperation='source-atop';bc.fillStyle=glint;bc.fillRect(q.mx-50,q.my-50,100,100);bc.strokeStyle='rgba(255,218,225,.31)';bc.lineWidth=.65;bc.stroke();bc.restore();}}
  if(moving)breakFrame=requestAnimationFrame(drawBreak);
 }
-const glassHits=new WeakSet();
 site.addEventListener('pointerdown',e=>{
  if(!maskReady||panel.classList.contains('open')||e.target.closest('button,a,.glass-menu,.frame-brand'))return;
  const r=portrait.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
@@ -111,6 +112,7 @@ site.addEventListener('pointerdown',e=>{
  if(!breakFrame)breakFrame=requestAnimationFrame(drawBreak);
 });
 
+}
 const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(gl){
  const vertex=`attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}`;
@@ -363,55 +365,10 @@ if(gl){
  window.addEventListener('hashchange',wake);
  }catch(err){console.warn('Mercury rendering unavailable',err)}
 }
-// Mobile-only: no live refraction, screen-sized texture uploads or per-frame JS painting.
+// Mobile-only: retain the lightweight intro, with no portrait tap interactions.
 if(mobileEffects&&!reduced.matches){
  const ns='http://www.w3.org/2000/svg';
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));return el;};
- const group=document.querySelector('.portrait-exposure'),grain=document.querySelector('.grain'),ink=document.querySelector('.pulse-ink');
- const titles=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
- let last=-Infinity,sequence=0;
- const pulseLayer=document.createElement('div');pulseLayer.className='mobile-ripple-layer';site.querySelector('.scene').append(pulseLayer);
- function animateRadius(circle,radius,duration,delay=0){
-  const a=make('animate',{attributeName:'r',from:0,to:radius,dur:duration+'ms',begin:'indefinite',fill:'freeze'});
-  circle.append(a);if(delay)setTimeout(()=>a.beginElement?.(),delay);else a.beginElement?.();
- }
- function blocked(e){
-  const b=site.getBoundingClientRect(),f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||8;
-  if(e.clientX<b.left+f||e.clientX>=b.right-f||e.clientY<b.top+f||e.clientY>=b.bottom-f)return true;
-  return !!e.target.closest('button,a,.glass-menu,.frame-brand');
- }
- site.addEventListener('pointerdown',e=>{
-  if(glassHits.has(e)||blocked(e)||panel.classList.contains('open')||document.documentElement.classList.contains('intro-wait')||document.documentElement.classList.contains('intro-play'))return;
-  const now=performance.now();if(now-last<500)return;last=now;
-  const b=pulseLayer.getBoundingClientRect(),w=b.width,h=b.height;
-  const x=e.clientX-b.left,y=e.clientY-b.top;
-  const radius=Math.max(Math.hypot(x,y),Math.hypot(w-x,y),Math.hypot(x,h-y),Math.hypot(w-x,h-y))+45;
-  const id='mobile-ink-'+(++sequence),title=titles[(sequence-1)%titles.length];
-  const ring=make('svg',{viewBox:`0 0 ${w} ${h}`,class:'mobile-ripple-svg','aria-hidden':'true'});
-  const outline=make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'#e8cbcc','stroke-width':1.6,opacity:.55});
-  const rim=make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'#ffe8e5','stroke-width':7,opacity:.12});
-  ring.append(rim,outline);pulseLayer.append(ring);
-  const reveal=make('svg',{viewBox:`0 0 ${w} ${h}`,class:'mobile-ink-svg','aria-hidden':'true'});
-  const defs=make('defs'),mask=make('mask',{id,maskUnits:'userSpaceOnUse',x:0,y:0,width:w,height:h});
-  const bands=[
-    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':110,opacity:.18}),
-    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':48,opacity:.44}),
-    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':15,opacity:.82})
-  ];
-  mask.append(...bands);defs.append(mask);reveal.append(defs);
-  const masked=make('g',{mask:`url(#${id})`});const text=make('text',{x:0,y:0,fill:'#edacac','font-family':'Arial, sans-serif','font-size':100,'font-style':'italic','font-weight':900});
-  text.textContent=title;masked.append(text);reveal.append(masked);ink.append(reveal);
-  // Measure once, stretch both axes; no per-frame text rasterization.
-  const bounds=text.getBBox(),cap=make('text',{'font-size':100,'font-family':'Arial, sans-serif','font-weight':900,visibility:'hidden'});cap.textContent='H';reveal.append(cap);const capHeight=cap.getBBox().height||bounds.height;cap.remove();
-  const sx=Math.max(1,w-80)/Math.max(1,bounds.width),sy=h*.72/Math.max(1,capHeight);
-  text.setAttribute('transform',`translate(${40-bounds.x*sx} ${h*.14-bounds.y*sy}) scale(${sx} ${sy})`);
-  animateRadius(outline,radius,1450);animateRadius(rim,radius,1450);bands.forEach((band,i)=>animateRadius(band,radius,1450+(2-i)*180));
-  ring.animate([{opacity:1},{opacity:.85,offset:.7},{opacity:0}],{duration:1450,fill:'forwards'});
-  reveal.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}],{duration:1950,fill:'forwards'});
-  const shake=[{transform:'translate(0,0)'},{transform:'translate(-2px,.8px)',offset:.09},{transform:'translate(1.6px,-1.2px)',offset:.26},{transform:'translate(-1.2px,.6px)',offset:.44},{transform:'translate(.6px,-.4px)',offset:.65},{transform:'translate(0,0)'}];
-  group.animate(shake,{duration:420});grain.animate(shake.map(k=>({...k,transform:k.transform.replace(/(-?[0-9.]+)px/g,(_,v)=>Number(v)*.5+'px')})),{duration:420});
-  setTimeout(()=>ring.remove(),1500);setTimeout(()=>reveal.remove(),2000);
- });
  // Draw the frame using two continuous SVG paths instead of four animated masks.
  if(document.documentElement.classList.contains('intro-wait')){
   const box=site.getBoundingClientRect(),w=box.width,h=box.height,f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||8,r=20;
