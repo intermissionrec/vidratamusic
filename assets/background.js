@@ -61,12 +61,13 @@ try{
  function morph(now){
   if(document.hidden&&mobileEffects)return;
   const interval=mobileEffects?1000/(mobileQuality===1?24:12):33;
-  if(now-prev>=interval-1){
+  const loading=mobileEffects&&(document.documentElement.classList.contains("intro-wait")||document.documentElement.classList.contains("intro-play"));
+  if((!loading||!morphReady)&&now-prev>=interval-1){
    mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));
    mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;morphVersion++;
    if(!morphReady){morphReady=true;morphCanvas.classList.add("ready");}
   }
-  if(mobileEffects&&lastTick&&mobileQuality===1){
+  if(mobileEffects&&!loading&&lastTick&&mobileQuality===1){
    slowFrames=now-lastTick>85?slowFrames+1:Math.max(0,slowFrames-1);
    if(slowFrames>=8)mobileQuality=0;
   }

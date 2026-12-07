@@ -111,7 +111,7 @@ site.addEventListener('pointerdown',e=>{
  if(!breakFrame)breakFrame=requestAnimationFrame(drawBreak);
 });
 
-const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
+const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(gl){
  const vertex=`attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}`;
  let fragment=`precision highp float;
@@ -363,6 +363,66 @@ if(gl){
  window.addEventListener('hashchange',wake);
  }catch(err){console.warn('Mercury rendering unavailable',err)}
 }
+// Mobile-only: no live refraction, screen-sized texture uploads or per-frame JS painting.
+if(mobileEffects&&!reduced.matches){
+ const ns='http://www.w3.org/2000/svg';
+ const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));return el;};
+ const group=document.querySelector('.portrait-exposure'),grain=document.querySelector('.grain'),ink=document.querySelector('.pulse-ink');
+ const titles=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
+ let last=-Infinity,sequence=0;
+ const pulseLayer=document.createElement('div');pulseLayer.className='mobile-ripple-layer';site.querySelector('.scene').append(pulseLayer);
+ function animateRadius(circle,radius,duration,delay=0){
+  const a=make('animate',{attributeName:'r',from:0,to:radius,dur:duration+'ms',begin:'indefinite',fill:'freeze'});
+  circle.append(a);if(delay)setTimeout(()=>a.beginElement?.(),delay);else a.beginElement?.();
+ }
+ function blocked(e){
+  const b=site.getBoundingClientRect(),f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||8;
+  if(e.clientX<b.left+f||e.clientX>=b.right-f||e.clientY<b.top+f||e.clientY>=b.bottom-f)return true;
+  return !!e.target.closest('button,a,.glass-menu,.frame-brand');
+ }
+ site.addEventListener('pointerdown',e=>{
+  if(glassHits.has(e)||blocked(e)||panel.classList.contains('open')||document.documentElement.classList.contains('intro-wait')||document.documentElement.classList.contains('intro-play'))return;
+  const now=performance.now();if(now-last<500)return;last=now;
+  const b=pulseLayer.getBoundingClientRect(),w=b.width,h=b.height;
+  const x=e.clientX-b.left,y=e.clientY-b.top;
+  const radius=Math.max(Math.hypot(x,y),Math.hypot(w-x,y),Math.hypot(x,h-y),Math.hypot(w-x,h-y))+45;
+  const id='mobile-ink-'+(++sequence),title=titles[(sequence-1)%titles.length];
+  const ring=make('svg',{viewBox:`0 0 ${w} ${h}`,class:'mobile-ripple-svg','aria-hidden':'true'});
+  const outline=make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'#e8cbcc','stroke-width':1.6,opacity:.55});
+  const rim=make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'#ffe8e5','stroke-width':7,opacity:.12});
+  ring.append(rim,outline);pulseLayer.append(ring);
+  const reveal=make('svg',{viewBox:`0 0 ${w} ${h}`,class:'mobile-ink-svg','aria-hidden':'true'});
+  const defs=make('defs'),mask=make('mask',{id,maskUnits:'userSpaceOnUse',x:0,y:0,width:w,height:h});
+  const bands=[
+    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':110,opacity:.18}),
+    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':48,opacity:.44}),
+    make('circle',{cx:x,cy:y,r:0,fill:'none',stroke:'white','stroke-width':15,opacity:.82})
+  ];
+  mask.append(...bands);defs.append(mask);reveal.append(defs);
+  const masked=make('g',{mask:`url(#${id})`});const text=make('text',{x:0,y:0,fill:'#edacac','font-family':'Arial, sans-serif','font-size':100,'font-style':'italic','font-weight':900});
+  text.textContent=title;masked.append(text);reveal.append(masked);ink.append(reveal);
+  // Measure once, stretch both axes; no per-frame text rasterization.
+  const bounds=text.getBBox(),cap=make('text',{'font-size':100,'font-family':'Arial, sans-serif','font-weight':900,visibility:'hidden'});cap.textContent='H';reveal.append(cap);const capHeight=cap.getBBox().height||bounds.height;cap.remove();
+  const sx=Math.max(1,w-80)/Math.max(1,bounds.width),sy=h*.72/Math.max(1,capHeight);
+  text.setAttribute('transform',`translate(${40-bounds.x*sx} ${h*.14-bounds.y*sy}) scale(${sx} ${sy})`);
+  animateRadius(outline,radius,1450);animateRadius(rim,radius,1450);bands.forEach((band,i)=>animateRadius(band,radius,1450+(2-i)*180));
+  ring.animate([{opacity:1},{opacity:.85,offset:.7},{opacity:0}],{duration:1450,fill:'forwards'});
+  reveal.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}],{duration:1950,fill:'forwards'});
+  const shake=[{transform:'translate(0,0)'},{transform:'translate(-2px,.8px)',offset:.09},{transform:'translate(1.6px,-1.2px)',offset:.26},{transform:'translate(-1.2px,.6px)',offset:.44},{transform:'translate(.6px,-.4px)',offset:.65},{transform:'translate(0,0)'}];
+  group.animate(shake,{duration:420});grain.animate(shake.map(k=>({...k,transform:k.transform.replace(/(-?[0-9.]+)px/g,(_,v)=>Number(v)*.5+'px')})),{duration:420});
+  setTimeout(()=>ring.remove(),1500);setTimeout(()=>reveal.remove(),2000);
+ });
+ // Draw the frame using two continuous SVG paths instead of four animated masks.
+ if(document.documentElement.classList.contains('intro-wait')){
+  const box=site.getBoundingClientRect(),w=box.width,h=box.height,f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||8,r=20;
+  const svg=make('svg',{viewBox:`0 0 ${w} ${h}`,class:'mobile-intro-frame','aria-hidden':'true'});
+  const paths=[`M0 ${f/2} H${w-r} Q${w-f/2} ${f/2} ${w-f/2} ${r} V${h-r} Q${w-f/2} ${h-f/2} ${w-r} ${h-f/2} H${w}`,`M${f/2} 0 V${h-r} Q${f/2} ${h-f/2} ${r} ${h-f/2} H${w-r}`];
+  for(const d of paths)svg.append(make('path',{d,pathLength:1,fill:'none',stroke:'#0a0a0a','stroke-width':f,'stroke-linecap':'round','stroke-dasharray':1,'stroke-dashoffset':1}));
+  site.append(svg);document.documentElement.classList.add('mobile-lite-intro');
+  setTimeout(()=>{svg.remove();document.documentElement.classList.remove('mobile-lite-intro')},6500);
+ }
+}
+
 // Independent optical surface, sampled from the same two photograph layers.
 (()=>{
  const c=document.querySelector('#nav-glass');if(getComputedStyle(c).display==='none')return;const g=c.getContext('webgl',{alpha:true,premultipliedAlpha:false});if(!g)return;
@@ -413,7 +473,7 @@ if(gl){
  function begin(){if(released)return;released=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{
  document.addEventListener('animationstart',event=>{
   const name=event.animationName;
-  if(name==='intro-logo'||name==='intro-menu')document.getElementById(name+'-sweep')?.beginElement?.();
+  if(!mobileEffects&&(name==='intro-logo'||name==='intro-menu'))document.getElementById(name+'-sweep')?.beginElement?.();
  });
  root.classList.replace('intro-wait','intro-play');
  setTimeout(()=>root.classList.remove('intro-play'),2340);
