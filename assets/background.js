@@ -78,7 +78,7 @@ try{
  vec2 tile=vec2(mod(titleIndex[i],4.),floor(titleIndex[i]/4.));
  vec2 mask=texture2D(titles,(tile+clamp(v,vec2(.001,.002),vec2(.999,.998)))/vec2(4.,5.)).rg;
  vec3 ink=vec3(.90,.63,.63)*mask.g*halo*fade[i]+vec3(1.,.784,.765)*mask.r*core*fade[i];
- bg=1.-(1.-bg)*(1.-clamp(ink,0.,1.));
+ bg=1.-(1.-bg)*(1.-clamp(ink*.70,0.,1.));
  }}}
  gl_FragColor=vec4(bg,1.);
  }`));
@@ -113,8 +113,9 @@ try{
  const left=m.actualBoundingBoxLeft,right=m.actualBoundingBoxRight,scale=tileH*.78/cap;
  c.save();c.translate(left*tileW/(left+right),tileH*.11+cap*scale);c.scale(tileW/(left+right),scale);c.fillStyle='white';c.fillText(songs[i],0,0);c.restore();
  const tmp=document.createElement('canvas');tmp.width=tileW;tmp.height=tileH;const tc=tmp.getContext('2d',{willReadFrequently:true});
- tc.filter='blur(4px)';tc.drawImage(g,0,0);tc.filter='none';
- const core=c.getImageData(0,0,tileW,tileH),soft=tc.getImageData(0,0,tileW,tileH);
+ tc.filter='blur(5.5px)';tc.drawImage(g,0,0);tc.filter='none';
+ const soft=tc.getImageData(0,0,tileW,tileH);tc.clearRect(0,0,tileW,tileH);tc.filter='blur(1.15px)';tc.drawImage(g,0,0);tc.filter='none';
+ const core=tc.getImageData(0,0,tileW,tileH);
  for(let j=0;j<core.data.length;j+=4){core.data[j]=core.data[j+3];core.data[j+1]=soft.data[j+3];core.data[j+2]=0;core.data[j+3]=255;}
  mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texSubImage2D(mg.TEXTURE_2D,0,(i%4)*tileW,Math.floor(i/4)*tileH,mg.RGBA,mg.UNSIGNED_BYTE,core);mg.activeTexture(mg.TEXTURE0);atlasReady.add(i);
  }
