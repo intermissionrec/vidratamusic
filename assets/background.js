@@ -11,12 +11,14 @@ let mobileQuality=mobileLowPower?0:1;
 let morphVersion=0;
 const gradientW=mobileEffects?720:2160,gradientH=mobileEffects?480:1440;
 if(firefoxDesktop&&document.querySelector('.original')){
- const workerURL=new URL('firefox-texture-worker.js',document.currentScript.src);
+ const assetRoot=new URL('./',document.currentScript.src);
+ function startFirefoxPipeline(){
+ const workerURL=new URL('firefox-texture-worker.js',assetRoot);
  let worker=null,workerID=0;const jobs=new Map();
  try{worker=new Worker(workerURL);worker.onmessage=({data})=>{const j=jobs.get(data.id);if(j){jobs.delete(data.id);data.error?j.reject(Error(data.error)):j.resolve(data.buffer);}};worker.onerror=()=>{for(const j of jobs.values())j.reject(Error('Texture worker unavailable'));jobs.clear();worker?.terminate();worker=null;};}catch(e){}
  function textureJob(kind,args){return new Promise((resolve,reject)=>{if(!worker){reject(Error('Texture worker unavailable'));return;}const id=++workerID;jobs.set(id,{resolve,reject});worker.postMessage({id,kind,...args});});}
  // Cached, exact pre-generated noise. A slow or failed download must never delay first paint.
- const grainURL=new URL('firefox-grain.bin',document.currentScript.src);
+ const grainURL=new URL('firefox-grain.bin',assetRoot);
  const noiseJob=new Promise(resolve=>{
   let settled=false,timer=0;
   const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
@@ -188,7 +190,7 @@ try{
    }
    mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));
    mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;morphVersion++;
-   if(!morphReady){morphReady=true;morphCanvas.style.opacity="0";morphCanvas.style.transition="opacity 180ms ease";morphCanvas.classList.add("ready");requestAnimationFrame(()=>requestAnimationFrame(()=>morphCanvas.style.opacity="1"));}
+   if(!morphReady){morphReady=true;morphCanvas.style.opacity="0";morphCanvas.style.transition="opacity 650ms ease";morphCanvas.classList.add("ready");requestAnimationFrame(()=>requestAnimationFrame(()=>morphCanvas.style.opacity="1"));}
   }
   if(mobileEffects&&!loading&&lastTick&&mobileQuality===1){
    slowFrames=now-lastTick>85?slowFrames+1:Math.max(0,slowFrames-1);
@@ -204,9 +206,22 @@ try{
 }catch(err){console.warn('VIDRATA background renderer unavailable',err);morphCanvas.style.display='none';}
 
 }
- // Begin compilation after first paint, while compositor-only intro runs.
- if(document.documentElement.classList.contains('intro-wait'))requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(initFirefoxGradient,0)));
- else initFirefoxGradient();
+ // Static grain artwork is already behind the canvas. Do not start any
+ // shader compilation, worker jobs or texture downloads during the intro.
+ initFirefoxGradient();
+ }
+ const root=document.documentElement;
+ let pipelineScheduled=false;
+ function scheduleFirefoxPipeline(){
+  if(pipelineScheduled||root.classList.contains('intro-wait')||root.classList.contains('intro-play'))return;
+  pipelineScheduled=true;
+  introObserver.disconnect();
+  // Give the final intro frame and deferred glasses setup room to settle.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(startFirefoxPipeline,250)));
+ }
+ const introObserver=new MutationObserver(scheduleFirefoxPipeline);
+ introObserver.observe(root,{attributes:true,attributeFilter:['class']});
+ scheduleFirefoxPipeline();
 
 }else{
 try{
