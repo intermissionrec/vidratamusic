@@ -1,7 +1,10 @@
 const backgroundReduced=matchMedia('(prefers-reduced-motion: reduce)');
 const morphCanvas=document.querySelector('#gradient-morph');
 let morphReady=false;
-const mobileEffects=matchMedia('(hover: none) and (pointer: coarse)').matches||matchMedia('(max-width: 700px)').matches;
+// A connected mouse takes precedence over touchscreen capabilities or a narrow window.
+const desktopPointer=matchMedia('(any-pointer: fine)').matches&&matchMedia('(any-hover: hover)').matches;
+const mobileEffects=!desktopPointer&&(matchMedia('(pointer: coarse)').matches||matchMedia('(any-pointer: coarse)').matches||navigator.maxTouchPoints>0);
+document.documentElement.dataset.effectsMode=mobileEffects?'mobile':'desktop';
 const mobileLowPower=mobileEffects&&(navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2||navigator.connection?.saveData);
 let mobileQuality=mobileLowPower?0:1;
 let morphVersion=0;

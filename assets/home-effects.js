@@ -114,6 +114,7 @@ site.addEventListener('pointerdown',e=>{
 
 }
 const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
+if(!mobileEffects&&!gl)console.warn('VIDRATA: WebGL unavailable for desktop pulse effects');
 if(gl){
  const vertex=`attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}`;
  let fragment=`precision highp float;
@@ -309,7 +310,7 @@ if(gl){
  frame=0;if(!ready)return;
  if(mobileEffects&&now-lastPulseRender<(mobileQuality?32:40)){frame=requestAnimationFrame(render);return;}
  if(mobileEffects&&now-lastPulseRender>80&&now-lastPulseRender<200){if(++slowPulseFrames>=5)mobileQuality=0;}else slowPulseFrames=Math.max(0,slowPulseFrames-1);lastPulseRender=now;
- const b=canvas.getBoundingClientRect(),dpr=mobileEffects?(mobileQuality?.9:.65):Math.min(devicePixelRatio||1,1.5);
+ const b=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,1.5,1920/Math.max(1,b.width),1080/Math.max(1,b.height));
  const impactAge=Number.isFinite(lastClick)?Math.max(0,now-lastClick):420;
  const kick=impactAge<420?Math.exp(-impactAge/115):0;
  const sx=kick>0?kick*(5*Math.cos(impactAge*.055)-2*Math.sin(impactAge*.031)):0;
