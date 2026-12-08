@@ -15,7 +15,23 @@ if(firefoxDesktop&&document.querySelector('.original')){
  let worker=null,workerID=0;const jobs=new Map();
  try{worker=new Worker(workerURL);worker.onmessage=({data})=>{const j=jobs.get(data.id);if(j){jobs.delete(data.id);data.error?j.reject(Error(data.error)):j.resolve(data.buffer);}};worker.onerror=()=>{for(const j of jobs.values())j.reject(Error('Texture worker unavailable'));jobs.clear();worker?.terminate();worker=null;};}catch(e){}
  function textureJob(kind,args){return new Promise((resolve,reject)=>{if(!worker){reject(Error('Texture worker unavailable'));return;}const id=++workerID;jobs.set(id,{resolve,reject});worker.postMessage({id,kind,...args});});}
- const noiseJob=textureJob('noise',{width:gradientW,height:gradientH}).catch(()=>null);
+ // Cached, exact pre-generated noise. A slow or failed download must never delay first paint.
+ const grainURL=new URL('firefox-grain.bin',document.currentScript.src);
+ const noiseJob=new Promise(resolve=>{
+  let settled=false,timer=0;
+  const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
+  let fallbackStarted=false;
+  const fallback=()=>{if(fallbackStarted||settled)return;fallbackStarted=true;textureJob('noise',{width:gradientW,height:gradientH}).then(finish,()=>finish(null));};
+  timer=setTimeout(fallback,220);
+  (async()=>{try{
+   const response=await fetch(grainURL,{cache:'only-if-cached',mode:'same-origin'});if(!response.ok||!response.body||!('DecompressionStream'in window))throw Error('Grain unavailable');
+   const bytes=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+   if(bytes.byteLength!==gradientW*gradientH)throw Error('Unexpected grain size');finish(bytes);
+  }catch(e){fallback();
+   // Prime the cache only after the visible startup, never compete with portrait downloads.
+   setTimeout(()=>fetch(grainURL,{cache:'force-cache',priority:'low'}).catch(()=>{}),4500);
+  }})();
+ });
  const songs=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
  const tileW=768,tileH=384,earlyTitles=new Map();
  function requestTitlePixels(i){if(!earlyTitles.has(i))earlyTitles.set(i,textureJob('title',{title:songs[i],tileW,tileH}).catch(()=>null));return earlyTitles.get(i);}

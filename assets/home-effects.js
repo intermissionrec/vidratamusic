@@ -27,11 +27,13 @@ document.addEventListener("visibilitychange",()=>{if(mobileEffects||firefoxPulse
 const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer');let bc=mobileEffects||firefoxPulse?null:breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
 const lensCenters=[[438,404],[590,401]];
-const composite=document.querySelector('.portrait-composite'),compositeCtx=composite.getContext('2d');
+const composite=document.querySelector('.portrait-composite');let compositeCtx=firefoxPulse?null:composite.getContext('2d');
 if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1;breakCanvas.height=1;breakCanvas.style.display="none";canvas.style.display="none";}
 function composePortrait(){
- if(firefoxPulse&&(document.documentElement.classList.contains('intro-wait')||document.documentElement.classList.contains('intro-play')))return;
+ // The existing pre-combined fallback already includes both tinted lenses. Only composite when a lens actually breaks.
+ if(firefoxPulse&&!states.some(st=>st.broken))return;
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
+ if(!compositeCtx)compositeCtx=composite.getContext('2d');
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
  compositeCtx.filter='brightness(1.10) contrast(1.10)';compositeCtx.drawImage(portrait,0,0,w,h);compositeCtx.filter='none';
  for(let i=0;i<2;i++)if(!states[i].broken)compositeCtx.drawImage(lensOverlay,i*lensOverlay.naturalWidth/2,0,lensOverlay.naturalWidth/2,lensOverlay.naturalHeight,i*w/2,0,w/2,h);
@@ -135,7 +137,7 @@ site.addEventListener('pointerdown',e=>{
 }
 if(!mobileEffects){
  if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
-  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')){watch.disconnect();setTimeout(initGlass,300);setTimeout(()=>{if(root.classList.contains('intro-play')){const done=new MutationObserver(()=>{if(!root.classList.contains('intro-play')){done.disconnect();setTimeout(composePortrait,80);}});done.observe(root,{attributes:true,attributeFilter:['class']});}else composePortrait();},700);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
+  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')){watch.disconnect();setTimeout(initGlass,300);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
  }else initGlass();
 }
 if(firefoxPulse){
