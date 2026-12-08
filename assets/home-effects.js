@@ -135,7 +135,7 @@ site.addEventListener('pointerdown',e=>{
 }
 if(!mobileEffects){
  if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
-  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){watch.disconnect();setTimeout(initGlass,120);setTimeout(composePortrait,350);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
+  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')){watch.disconnect();setTimeout(initGlass,300);setTimeout(()=>{if(root.classList.contains('intro-play')){const done=new MutationObserver(()=>{if(!root.classList.contains('intro-play')){done.disconnect();setTimeout(composePortrait,80);}});done.observe(root,{attributes:true,attributeFilter:['class']});}else composePortrait();},700);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
  }else initGlass();
 }
 if(firefoxPulse){
@@ -533,7 +533,7 @@ if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
   if(!mobileEffects&&!firefoxPulse&&(name==='intro-logo'||name==='intro-menu'))document.getElementById(name+'-sweep')?.beginElement?.();
  });
  root.classList.replace('intro-wait','intro-play');
- setTimeout(()=>root.classList.remove('intro-play'),2340);
+ setTimeout(()=>root.classList.remove('intro-play'),firefoxPulse?1800:2340);
  }));}
- Promise.race([Promise.all(assets.map(imgReady)),new Promise(r=>setTimeout(r,2500))]).then(begin);
+ Promise.race([Promise.all(assets.map(imgReady)),new Promise(r=>setTimeout(r,firefoxPulse?1200:2500))]).then(begin);
 })();

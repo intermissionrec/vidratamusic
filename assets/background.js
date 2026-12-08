@@ -16,6 +16,10 @@ if(firefoxDesktop&&document.querySelector('.original')){
  try{worker=new Worker(workerURL);worker.onmessage=({data})=>{const j=jobs.get(data.id);if(j){jobs.delete(data.id);data.error?j.reject(Error(data.error)):j.resolve(data.buffer);}};worker.onerror=()=>{for(const j of jobs.values())j.reject(Error('Texture worker unavailable'));jobs.clear();worker?.terminate();worker=null;};}catch(e){}
  function textureJob(kind,args){return new Promise((resolve,reject)=>{if(!worker){reject(Error('Texture worker unavailable'));return;}const id=++workerID;jobs.set(id,{resolve,reject});worker.postMessage({id,kind,...args});});}
  const noiseJob=textureJob('noise',{width:gradientW,height:gradientH}).catch(()=>null);
+ const songs=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
+ const tileW=768,tileH=384,earlyTitles=new Map();
+ function requestTitlePixels(i){if(!earlyTitles.has(i))earlyTitles.set(i,textureJob('title',{title:songs[i],tileW,tileH}).catch(()=>null));return earlyTitles.get(i);}
+ requestTitlePixels(0);requestTitlePixels(1);
  const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
  async function initFirefoxGradient(){
 try{
@@ -118,16 +122,16 @@ try{
  for(const k of [mg.TEXTURE_WRAP_S,mg.TEXTURE_WRAP_T])mg.texParameteri(mg.TEXTURE_2D,k,mg.CLAMP_TO_EDGE);
  for(const k of [mg.TEXTURE_MIN_FILTER,mg.TEXTURE_MAG_FILTER])mg.texParameteri(mg.TEXTURE_2D,k,mg.LINEAR);
  mg.texImage2D(mg.TEXTURE_2D,0,mg.RGBA,1,1,0,mg.RGBA,mg.UNSIGNED_BYTE,new Uint8Array(4));mg.uniform1i(U.titles,1);mg.activeTexture(mg.TEXTURE0);
- const songs=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
- const atlasReady=new Set(),tileW=768,tileH=384;
+
+ const atlasReady=new Set();
  let atlasAllocated=false;
  const titleJobs=new Map();
  function prepareTitle(i){if(atlasReady.has(i))return Promise.resolve();if(titleJobs.has(i))return titleJobs.get(i);const work=buildTitle(i).finally(()=>titleJobs.delete(i));titleJobs.set(i,work);return work;}
  async function buildTitle(i){
- const pixels=await textureJob('title',{title:songs[i],tileW,tileH}).catch(()=>null);
+ const pixels=await requestTitlePixels(i);earlyTitles.delete(i);
  await yieldFrame();
  if(!atlasAllocated){mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texImage2D(mg.TEXTURE_2D,0,mg.RGBA,tileW*4,tileH*5,0,mg.RGBA,mg.UNSIGNED_BYTE,null);mg.activeTexture(mg.TEXTURE0);atlasAllocated=true;}
- let core;if(pixels)core=new ImageData(new Uint8ClampedArray(pixels),tileW,tileH);else{
+ let core;if(pixels)core=new Uint8ClampedArray(pixels);else{
  const g=document.createElement('canvas');g.width=tileW;g.height=tileH;const c=g.getContext('2d',{willReadFrequently:true});
  c.font='italic 900 160px Arial';const m=c.measureText(songs[i]),cap=c.measureText('H').actualBoundingBoxAscent||116;
  const left=m.actualBoundingBoxLeft,right=m.actualBoundingBoxRight,scale=tileH*.78/cap;
@@ -138,14 +142,14 @@ try{
  core=tc.getImageData(0,0,tileW,tileH);
  for(let j=0;j<core.data.length;j+=4){core.data[j]=core.data[j+3];core.data[j+1]=soft.data[j+3];core.data[j+2]=0;core.data[j+3]=255;}
 }
- mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texSubImage2D(mg.TEXTURE_2D,0,(i%4)*tileW,Math.floor(i/4)*tileH,mg.RGBA,mg.UNSIGNED_BYTE,core);mg.activeTexture(mg.TEXTURE0);atlasReady.add(i);
+ mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texSubImage2D(mg.TEXTURE_2D,0,(i%4)*tileW,Math.floor(i/4)*tileH,tileW,tileH,mg.RGBA,mg.UNSIGNED_BYTE,core.data||core);mg.activeTexture(mg.TEXTURE0);atlasReady.add(i);
  }
  const queue=[],pv=new Float32Array(16),ids=new Float32Array(4),tr=new Float32Array(4),fa=new Float32Array(4);
  let song=0,quality=0,desktopSlow=0,raf=0,pulseGeneration=0;
- window.VidrataBackdrop={async pulse(x,y,band){if(mobileEffects)return;const id=song++%songs.length,gen=pulseGeneration;await prepareTitle(id);if(gen!==pulseGeneration||document.hidden)return;queue.push({x,y,band,start:performance.now(),id});if(queue.length>4)queue.shift();clearTimeout(gradientTimer);if(!raf)raf=requestAnimationFrame(morph);},cancel(){pulseGeneration++;queue.length=0;}};
- // Warm one title per idle period after the intro, never during it.
- let warm=0;async function warmTitle(){if(document.hidden||queue.length||document.documentElement.classList.contains('intro-play')){setTimeout(warmTitle,500);return;}if(warm<songs.length){await prepareTitle(warm++);setTimeout(()=>{if('requestIdleCallback'in window)requestIdleCallback(warmTitle);else warmTitle();},250);}}
- setTimeout(warmTitle,50);
+ window.VidrataBackdrop={async pulse(x,y,band){if(mobileEffects)return;const id=song++%songs.length,gen=pulseGeneration;await prepareTitle(id);prime((id+2)%songs.length);if(gen!==pulseGeneration||document.hidden)return;queue.push({x,y,band,start:performance.now(),id});if(queue.length>4)queue.shift();clearTimeout(gradientTimer);if(!raf)raf=requestAnimationFrame(morph);},cancel(){pulseGeneration++;queue.length=0;}};
+ // Prime the first title and maintain one-title lookahead when visitors click.
+ function prime(i){if(atlasReady.has(i)||titleJobs.has(i))return;requestTitlePixels(i);if('requestIdleCallback'in window)requestIdleCallback(()=>prepareTitle(i),{timeout:1500});else setTimeout(()=>prepareTitle(i),100);}
+ prime(0);prime(1);
  const clock=mg.getUniformLocation(pr,'t');mg.uniform2f(mg.getUniformLocation(pr,'size'),gradientW,gradientH);mg.viewport(0,0,gradientW,gradientH);
  let prev=-100;const start=performance.now();let epoch=Date.now();try{const saved=Number(sessionStorage.getItem("vidrata-gradient-epoch"));if(saved>0&&saved<=epoch)epoch=saved;else sessionStorage.setItem("vidrata-gradient-epoch",String(epoch))}catch(e){}
  let gradientTimer=0,slowFrames=0,lastTick=0;
@@ -168,7 +172,7 @@ try{
    }
    mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));
    mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;morphVersion++;
-   if(!morphReady){morphReady=true;morphCanvas.classList.add("ready");}
+   if(!morphReady){morphReady=true;morphCanvas.style.opacity="0";morphCanvas.style.transition="opacity 180ms ease";morphCanvas.classList.add("ready");requestAnimationFrame(()=>requestAnimationFrame(()=>morphCanvas.style.opacity="1"));}
   }
   if(mobileEffects&&!loading&&lastTick&&mobileQuality===1){
    slowFrames=now-lastTick>85?slowFrames+1:Math.max(0,slowFrames-1);
@@ -184,9 +188,9 @@ try{
 }catch(err){console.warn('VIDRATA background renderer unavailable',err);morphCanvas.style.display='none';}
 
 }
- if(document.documentElement.classList.contains('intro-wait')){
- const root=document.documentElement;const observer=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){observer.disconnect();setTimeout(initFirefoxGradient,0);}});observer.observe(root,{attributes:true,attributeFilter:['class']});
- }else initFirefoxGradient();
+ // Begin compilation after first paint, while compositor-only intro runs.
+ if(document.documentElement.classList.contains('intro-wait'))requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(initFirefoxGradient,0)));
+ else initFirefoxGradient();
 
 }else{
 try{

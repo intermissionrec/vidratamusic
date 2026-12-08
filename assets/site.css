@@ -417,3 +417,15 @@ html.intro-play.ff-compositor-intro .ff-right{animation-delay:1.20s}
 @keyframes ff-draw-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes ff-draw-y{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes ff-frame-away{from{opacity:1}to{opacity:0}}
+
+/* Shorter Firefox intro; preserve order and composited edge drawing. */
+html.intro-play.ff-compositor-intro .grain{animation-duration:.62s}
+html.intro-play.ff-compositor-intro .portrait-exposure{animation-duration:.85s;animation-delay:.58s}
+html.intro-play.ff-compositor-intro .frame-brand{animation-delay:.62s}
+html.intro-play.ff-compositor-intro .ff-top,html.intro-play.ff-compositor-intro .ff-left{animation-delay:.62s}
+html.intro-play.ff-compositor-intro .ff-right,html.intro-play.ff-compositor-intro .ff-bottom{animation-delay:.97s}
+html.intro-play.ff-compositor-intro .ff-intro-frame,html.intro-play.ff-compositor-intro .site::after{animation-delay:1.32s}
+html.intro-play.ff-compositor-intro .brand img{animation-duration:.50s;animation-delay:.85s}
+html.intro-play.ff-compositor-intro .glass-menu .menu-head{animation-duration:.50s;animation-delay:1s}
+html.intro-play.ff-compositor-intro .release .cta,html.intro-play.ff-compositor-intro .socials a{animation-duration:.45s;animation-delay:1.18s}
+html.intro-play.ff-compositor-intro .copyright{animation-duration:.40s;animation-delay:1.31s}
