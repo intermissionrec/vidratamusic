@@ -394,3 +394,26 @@ html.intro-play.mobile-lite-intro .glass-menu .menu-head{filter:none;mask-image:
 @keyframes mobile-plain-fade{from{opacity:0}to{opacity:1}}
 @keyframes mobile-wipe{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0)}}
 
+
+/* Firefox: compositor-only intro. Other browser animations are unchanged. */
+html.intro-play.ff-compositor-intro{animation:none}
+html.intro-play.ff-compositor-intro .grain{animation:mobile-plain-fade .85s ease-out both}
+html.intro-play.ff-compositor-intro .portrait-exposure{animation:mobile-plain-fade 1.15s .82s ease-out both}
+html.intro-play.ff-compositor-intro .site::after{mask-image:none;-webkit-mask-image:none;animation:mobile-frame-final .01s 1.55s step-end both}
+html.intro-play.ff-compositor-intro .frame-brand{clip-path:none;animation:mobile-brand-in .18s .85s ease-out both}
+html.intro-play.ff-compositor-intro .brand img,html.intro-play.ff-compositor-intro .glass-menu .menu-head{filter:none;mask-image:none;-webkit-mask-image:none;clip-path:none;animation:mobile-plain-fade .72s 1.22s ease-out both}
+html.intro-play.ff-compositor-intro .glass-menu .menu-head{animation-delay:1.41s}
+.ff-intro-frame{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0}
+html.intro-play.ff-compositor-intro .ff-intro-frame{opacity:1;animation:ff-frame-away .01s 1.55s step-end both}
+.ff-edge{position:absolute;display:block;background:#0a0a0a;transform:scaleX(0);will-change:transform}
+.ff-top,.ff-bottom{height:var(--frame);left:0;width:100%;transform-origin:left}
+.ff-top{top:0}.ff-bottom{bottom:0}
+.ff-left,.ff-right{width:var(--frame);top:0;height:100%;transform:scaleY(0);transform-origin:top}
+.ff-left{left:0}.ff-right{right:0}
+html.intro-play.ff-compositor-intro .ff-top,html.intro-play.ff-compositor-intro .ff-bottom{animation:ff-draw-x .35s .85s linear both}
+html.intro-play.ff-compositor-intro .ff-bottom{animation-delay:1.20s}
+html.intro-play.ff-compositor-intro .ff-left,html.intro-play.ff-compositor-intro .ff-right{animation:ff-draw-y .35s .85s linear both}
+html.intro-play.ff-compositor-intro .ff-right{animation-delay:1.20s}
+@keyframes ff-draw-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes ff-draw-y{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes ff-frame-away{from{opacity:1}to{opacity:0}}

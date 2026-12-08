@@ -24,12 +24,13 @@ function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Ma
 reflect(performance.now());
 document.addEventListener("visibilitychange",()=>{if(mobileEffects||firefoxPulse){clearTimeout(reflectionTimer);if(!document.hidden)reflect(performance.now());}});
 // Each lens is its own small, reset-on-reload Easter egg.
-const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer'),bc=mobileEffects?null:breakCanvas.getContext('2d');
+const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer');let bc=mobileEffects||firefoxPulse?null:breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
 const lensCenters=[[438,404],[590,401]];
 const composite=document.querySelector('.portrait-composite'),compositeCtx=composite.getContext('2d');
 if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1;breakCanvas.height=1;breakCanvas.style.display="none";canvas.style.display="none";}
 function composePortrait(){
+ if(firefoxPulse&&(document.documentElement.classList.contains('intro-wait')||document.documentElement.classList.contains('intro-play')))return;
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
  compositeCtx.filter='brightness(1.10) contrast(1.10)';compositeCtx.drawImage(portrait,0,0,w,h);compositeCtx.filter='none';
@@ -39,7 +40,8 @@ function composePortrait(){
 portrait.addEventListener('load',composePortrait);lensOverlay.addEventListener('load',composePortrait);composePortrait();
 
 const glassHits=new WeakSet();
-if(!mobileEffects){
+function initGlass(){
+if(!bc)bc=breakCanvas.getContext('2d');
 const hitMask=document.createElement('canvas');hitMask.width=W;hitMask.height=H;const hc=hitMask.getContext('2d',{willReadFrequently:true});
 const bufferScale=mobileEffects?1:2;
 const cracks=document.createElement('canvas');cracks.width=W*bufferScale;cracks.height=H*bufferScale;const cc=cracks.getContext('2d');bc.scale(bufferScale,bufferScale);cc.scale(bufferScale,bufferScale);
@@ -90,6 +92,21 @@ function shatter(i,x,y){
  }
  }
 }
+function animateFirefoxShards(st){
+ const layer=breakCanvas.parentElement,rect=breakCanvas.getBoundingClientRect();
+ for(const q of st.shards){
+ const xs=q.poly.map(p=>p[0]),ys=q.poly.map(p=>p[1]),x=Math.floor(Math.min(...xs))-1,y=Math.floor(Math.min(...ys))-1,w=Math.ceil(Math.max(...xs))-x+1,h=Math.ceil(Math.max(...ys))-y+1;
+ const sprite=document.createElement('canvas');sprite.width=w*2;sprite.height=h*2;const c=sprite.getContext('2d');c.scale(2,2);c.translate(-x,-y);
+ c.beginPath();q.poly.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.clip();c.drawImage(shardGlass,0,0,W,H);
+ c.globalCompositeOperation='source-atop';const g=c.createLinearGradient(q.mx-12,q.my-15,q.mx+15,q.my+12);g.addColorStop(0,'rgba(255,225,230,.28)');g.addColorStop(.48,'rgba(255,218,225,0)');g.addColorStop(1,'rgba(255,220,225,.18)');c.fillStyle=g;c.fillRect(x,y,w,h);c.strokeStyle='rgba(255,218,225,.31)';c.lineWidth=.65;c.stroke();
+ Object.assign(sprite.style,{position:'absolute',left:(x/W*100)+'%',top:(y/H*100)+'%',width:(w/W*100)+'%',height:(h/H*100)+'%',pointerEvents:'none',zIndex:breakCanvas.style.zIndex||'4',transformOrigin:'center'});
+ // Wrapper shares the exact dimensions and position of the glass canvas.
+ const wrapper=document.createElement('div');Object.assign(wrapper.style,{position:'absolute',left:breakCanvas.offsetLeft+'px',top:breakCanvas.offsetTop+'px',width:breakCanvas.offsetWidth+'px',height:breakCanvas.offsetHeight+'px',pointerEvents:'none',zIndex:'5'});wrapper.append(sprite);layer.append(wrapper);
+ const frames=Array.from({length:8},(_,i)=>{const t=1.3*i/7;return {offset:i/7,transform:'translate('+q.vx*t*rect.width/W+'px,'+(q.vy*t+330*t*t)*rect.height/H+'px) rotate('+q.rot*t+'rad)',opacity:1-Math.max(0,(t-.9)/.4)};});
+ sprite.animate(frames,{duration:1300,delay:Math.max(0,q.start-performance.now()),fill:'both'}).finished.then(()=>wrapper.remove(),()=>wrapper.remove());
+ }st.shards=[];
+}
+
 function drawBreak(now){
  breakFrame=0;bc.clearRect(0,0,W,H);cc.clearRect(0,0,W,H);
  for(const st of states){if(st.broken)continue;for(const line of st.lines){
@@ -111,11 +128,42 @@ site.addEventListener('pointerdown',e=>{
  if(x<0||x>=W||y<0||y>=H||hc.getImageData(Math.floor(x),Math.floor(y),1,1).data[3]<96)return;
  const i=x<W/2?0:1,st=states[i];if(st.broken)return;
  glassHits.add(e);
- st.hits++;if(st.hits>=6)shatter(i,x,y);else addCrack(st,x,y);
+ st.hits++;if(st.hits>=6){shatter(i,x,y);if(firefoxPulse)animateFirefoxShards(st);}else addCrack(st,x,y);
  if(!breakFrame)breakFrame=requestAnimationFrame(drawBreak);
-});
+},firefoxPulse);
 
 }
+if(!mobileEffects){
+ if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
+  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){watch.disconnect();setTimeout(()=>{composePortrait();initGlass();},0);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
+ }else initGlass();
+}
+if(firefoxPulse){
+ canvas.style.display='none';
+ const portraitGroup=document.querySelector('.portrait-exposure'),grain=site.querySelector('.grain');
+ let lastClick=-Infinity,shakes=[];
+ function blocked(e){
+ const b=site.getBoundingClientRect(),f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||12;
+ const x=e.clientX,y=e.clientY;
+ if(x<b.left+f||x>=b.right-f||y<b.top+f||y>=b.bottom-f)return true;
+ if(e.target.closest('button,a,.glass-menu,.frame-brand'))return true;
+ const r=site.querySelector('.frame-brand').getBoundingClientRect(),c=parseFloat(getComputedStyle(site.querySelector('.frame-brand'),'::after').width)||27;
+ // The two curved joins between the logo inset and the outer frame.
+ if(x>=r.right&&x<r.right+c&&y>=r.top+f&&y<r.top+f+c&&Math.hypot(x-r.right-c,y-r.top-f-c)>=c-1)return true;
+ if(y>=r.bottom&&y<r.bottom+c&&x>=r.left+f&&x<r.left+f+c&&Math.hypot(x-r.left-f-c,y-r.bottom-c)>=c-1)return true;
+ return false;
+ }
+
+ const offsets=[[0,0,0],[-2,.8,.09],[1.6,-1.2,.26],[-1.2,.6,.44],[.6,-.4,.65],[-.2,.12,.83],[0,0,1]];
+ site.addEventListener('pointerdown',e=>{
+ if(glassHits.has(e)||blocked(e)||panel.classList.contains('open')||performance.now()-lastClick<500||!window.VidrataBackdrop)return;
+ lastClick=performance.now();
+ window.VidrataBackdrop.pulse(e.clientX,e.clientY,Math.max(7,portrait.getBoundingClientRect().width*.015));
+ shakes.forEach(a=>a.cancel());
+ shakes=[portraitGroup,grain].map((el,i)=>el.animate(offsets.map(([x,y,offset])=>({transform:'translate('+x*(i?.5:1)+'px,'+y*(i?.5:1)+'px)',offset})),{duration:420,easing:'linear'}));
+ });
+ new MutationObserver(()=>{if(panel.classList.contains('open'))window.VidrataBackdrop?.cancel()}).observe(panel,{attributes:true,attributeFilter:['class']});
+}else{
 const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(!mobileEffects&&!gl)console.warn('VIDRATA: WebGL unavailable for desktop pulse effects');
 if(gl){
@@ -407,8 +455,10 @@ if(gl){
  window.addEventListener('hashchange',wake);
  }catch(err){console.warn('Mercury rendering unavailable',err)}
 }
+
+}
 // Mobile-only: retain the lightweight intro, with no portrait tap interactions.
-if((mobileEffects||firefoxPulse)&&!reduced.matches){
+if(mobileEffects&&!reduced.matches){
  const ns='http://www.w3.org/2000/svg';
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));return el;};
  // Draw the frame using two continuous SVG paths instead of four animated masks.
@@ -422,6 +472,14 @@ if((mobileEffects||firefoxPulse)&&!reduced.matches){
  }
 }
 
+// Firefox intro: animate only transform and opacity, not stroke or clipping.
+if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
+ const root=document.documentElement;root.classList.add('ff-compositor-intro');
+ const frame=document.createElement('div');frame.className='ff-intro-frame';frame.setAttribute('aria-hidden','true');
+ for(const edge of ['top','left','right','bottom']){const el=document.createElement('i');el.className='ff-edge ff-'+edge;frame.append(el);}
+ site.append(frame);
+ setTimeout(()=>{frame.remove();root.classList.remove('ff-compositor-intro');},6500);
+}
 // Independent optical surface, sampled from the same two photograph layers.
 (()=>{
  const c=document.querySelector('#nav-glass');if(getComputedStyle(c).display==='none')return;const g=c.getContext('webgl',{alpha:true,premultipliedAlpha:false});if(!g)return;
