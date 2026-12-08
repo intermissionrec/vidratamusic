@@ -8,6 +8,8 @@ if(window.VidrataLocalTextures){
 }
 const reduced={matches:false};
 const canvas=document.querySelector('#mercury'),portrait=document.querySelector('.original');
+// Render pulses above the backdrop and song ink, but below the entire portrait group.
+canvas.style.zIndex='0';
 // Continuously deform luminous contours, with grain fixed to texture coordinates.
 const reflection=document.querySelector('.lens-reflection');
 // Resolve the lens mask against the script, including the embedded local-file texture.
@@ -143,12 +145,15 @@ if(gl){
  sampleColor.rgb=mix(sampleColor.rgb,vec3(1.,.88,.82),.18*glint*lensGlint.y*tint.a);
  return sampleColor;
  }
- vec3 sceneAt(vec2 p){
+ vec3 backgroundAt(vec2 p){
  vec3 bg=texture2D(backdrop,clamp((p-bgRect.xy)/bgRect.zw,0.,1.)).rgb;
  vec4 ink=texture2D(inkLight,clamp(p/resolution,0.,1.));
  bg=mix(bg,1.-(1.-bg)*(1.-ink.rgb),ink.a);
+ return bg;
+ }
+ vec3 sceneAt(vec2 p){
  vec4 fg=subjectAt(p);
- return mix(bg,fg.rgb,fg.a);
+ return mix(backgroundAt(p),fg.rgb,fg.a);
  }
  void main(){
  vec2 p=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y);
@@ -187,7 +192,7 @@ if(gl){
  float glint=pow(max(0.,dot(normal,normalize(vec2(-.72,-.89)))),18.);
  vec3 color=mix(glass,vec3(.97),rim*(.12+.48*glint));
  vec2 pulseUV=uv+clamp(displacement,vec2(-.085),vec2(.085));
- vec3 pulsePx=sceneAt(rect.xy+pulseUV*rect.zw);
+ vec3 pulsePx=backgroundAt(rect.xy+pulseUV*rect.zw);
  vec3 pulseColor=mix(pulsePx,vec3(.83),clamp(pulseRim*.16,0.,1.));
  float hoverAlpha=max(inside,rim*.95)*power;
  float pulseAlpha=smoothstep(.015,.30,pulseBand);
@@ -201,7 +206,7 @@ if(gl){
   fragment=fragment.replace('for(int j=-2;j<=2;j++){for(int i=-2;i<=2;i++){edge=min(edge,texture2D(photo,uv+vec2(float(i),float(j))*px*1.25).a);}}','edge=min(edge,texture2D(photo,uv+vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv-vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv+vec2(0.,px.y)).a);edge=min(edge,texture2D(photo,uv-vec2(0.,px.y)).a);');
   fragment=fragment.replace(/  float rim=smoothstep[\s\S]*?gl_FragColor=vec4\(color,combined\);/, `if(pulseBand+pulseRim<.001){gl_FragColor=vec4(0.);return;}
   vec2 pulseUV=uv+clamp(displacement,vec2(-.085),vec2(.085));
-  vec3 pulsePx=sceneAt(rect.xy+pulseUV*rect.zw);
+  vec3 pulsePx=backgroundAt(rect.xy+pulseUV*rect.zw);
   vec3 pulseColor=mix(pulsePx,vec3(.83),clamp(pulseRim*.16,0.,1.));
   gl_FragColor=vec4(pulseColor,smoothstep(.015,.30,pulseBand));`);
  }
