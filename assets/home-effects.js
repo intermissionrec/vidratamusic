@@ -166,7 +166,7 @@ if(firefoxPulse){
 
  const offsets=[[0,0,0],[-2,.8,.09],[1.6,-1.2,.26],[-1.2,.6,.44],[.6,-.4,.65],[-.2,.12,.83],[0,0,1]];
  site.addEventListener('pointerdown',e=>{
- if(glassHits.has(e)||blocked(e)||panel.classList.contains('open')||performance.now()-lastClick<500||!window.VidrataBackdrop)return;
+ if(glassHits.has(e)||blocked(e)||panel.classList.contains('open')||performance.now()-lastClick<1200||!window.VidrataBackdrop)return;
  lastClick=performance.now();
  window.VidrataBackdrop.pulse(e.clientX,e.clientY,Math.max(7,portrait.getBoundingClientRect().width*.015));
  shakes.forEach(a=>a.cancel());
@@ -460,7 +460,7 @@ if(gl){
  if(y>=r.bottom&&y<r.bottom+c&&x>=r.left+f&&x<r.left+f+c&&Math.hypot(x-r.left-f-c,y-r.bottom-c)>=c-1)return true;
  return false;
  }
- site.addEventListener('pointerdown',e=>{if(glassHits.has(e)||blocked(e)||panel.classList.contains('open'))return;const b=canvas.getBoundingClientRect(),r=portrait.getBoundingClientRect();const now=performance.now();if(now-lastClick<500)return;lastClick=now;pulseStates=pulseStates.filter(q=>now-q.start<1950);if(pulseStates.length<6)pulseStates.push({x:e.clientX-b.left,y:e.clientY-b.top,start:now,title:songTitles[inkIndex++%songTitles.length]});
+ site.addEventListener('pointerdown',e=>{if(glassHits.has(e)||blocked(e)||panel.classList.contains('open'))return;const b=canvas.getBoundingClientRect(),r=portrait.getBoundingClientRect();const now=performance.now();if(now-lastClick<1200)return;lastClick=now;pulseStates=pulseStates.filter(q=>now-q.start<1950);if(pulseStates.length<6)pulseStates.push({x:e.clientX-b.left,y:e.clientY-b.top,start:now,title:songTitles[inkIndex++%songTitles.length]});
  wake()});
  window.addEventListener('hashchange',wake);
  }catch(err){console.warn('Mercury rendering unavailable',err)}
