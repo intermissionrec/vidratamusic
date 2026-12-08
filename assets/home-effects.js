@@ -7,6 +7,7 @@ if(window.VidrataLocalTextures){
  }
 }
 const reduced={matches:false};
+const firefoxPulse=!mobileEffects&&/Firefox\/\d+/i.test(navigator.userAgent);
 const canvas=document.querySelector('#mercury'),portrait=document.querySelector('.original');
 // Render pulses above the backdrop and song ink, but below the entire portrait group.
 canvas.style.zIndex='0';
@@ -19,9 +20,9 @@ reflection.style.webkitMaskImage=reflectionMask;
 const reflectionEpoch=performance.now();
 let reflectionTimer=0;
 let glintCenter=-.2,glintAlpha=0;
-function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Math.max(0,Math.min(1,(phase-.89)/.11));glintCenter=.30+.40*t;glintAlpha=reduced.matches?0:Math.sin(Math.PI*t);reflection.style.setProperty('--glint',(glintCenter*100)+'%');reflection.style.setProperty('--glint-alpha',glintAlpha);if(!reduced.matches&&(!mobileEffects||!document.hidden)){if(mobileEffects&&phase<.89){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),Math.max(16,(.89-phase)*20000));}else if(mobileEffects){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),25);}else requestAnimationFrame(reflect);}}
+function reflect(now){const phase=((now-reflectionEpoch+15000)%20000)/20000,t=Math.max(0,Math.min(1,(phase-.89)/.11));glintCenter=.30+.40*t;glintAlpha=reduced.matches?0:Math.sin(Math.PI*t);reflection.style.setProperty('--glint',(glintCenter*100)+'%');reflection.style.setProperty('--glint-alpha',glintAlpha);if(!reduced.matches&&(!(mobileEffects||firefoxPulse)||!document.hidden)){if((mobileEffects||firefoxPulse)&&phase<.89){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),Math.max(16,(.89-phase)*20000));}else if(mobileEffects||firefoxPulse){reflectionTimer=setTimeout(()=>requestAnimationFrame(reflect),25);}else requestAnimationFrame(reflect);}}
 reflect(performance.now());
-document.addEventListener("visibilitychange",()=>{if(mobileEffects){clearTimeout(reflectionTimer);if(!document.hidden)reflect(performance.now());}});
+document.addEventListener("visibilitychange",()=>{if(mobileEffects||firefoxPulse){clearTimeout(reflectionTimer);if(!document.hidden)reflect(performance.now());}});
 // Each lens is its own small, reset-on-reload Easter egg.
 const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer'),bc=mobileEffects?null:breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
@@ -115,7 +116,6 @@ site.addEventListener('pointerdown',e=>{
 });
 
 }
-const firefoxPulse=!mobileEffects&&/Firefox\/\d+/i.test(navigator.userAgent);
 const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(!mobileEffects&&!gl)console.warn('VIDRATA: WebGL unavailable for desktop pulse effects');
 if(gl){
@@ -367,7 +367,7 @@ if(gl){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
  const values=new Float32Array(18);
  const opacity=0;
- if(morphReady&&(!mobileEffects||lastMorphVersion!==morphVersion)){lastMorphVersion=morphVersion;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bgTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,morphCanvas);gl.activeTexture(gl.TEXTURE0);}
+ if(morphReady&&((!mobileEffects&&!firefoxPulse)||lastMorphVersion!==morphVersion)){lastMorphVersion=morphVersion;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bgTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,morphCanvas);gl.activeTexture(gl.TEXTURE0);}
  const gr=site.querySelector(".grain").getBoundingClientRect();
  const cover=Math.max(gr.width/bgImage.naturalWidth,gr.height/bgImage.naturalHeight);
  const bw=bgImage.naturalWidth*cover,bh=bgImage.naturalHeight*cover;
@@ -390,7 +390,7 @@ if(gl){
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  if(pulsing||impactAge<420)frame=requestAnimationFrame(render);
  }
- function wake(){if(!frame&&ready&&!reduced.matches)frame=requestAnimationFrame(render)}
+ function wake(){if(firefoxPulse&&!pulseStates.length)return;if(!frame&&ready&&!reduced.matches)frame=requestAnimationFrame(render)}
  function blocked(e){
  const b=site.getBoundingClientRect(),f=parseFloat(getComputedStyle(site).getPropertyValue('--frame'))||12;
  const x=e.clientX,y=e.clientY;
@@ -408,7 +408,7 @@ if(gl){
  }catch(err){console.warn('Mercury rendering unavailable',err)}
 }
 // Mobile-only: retain the lightweight intro, with no portrait tap interactions.
-if(mobileEffects&&!reduced.matches){
+if((mobileEffects||firefoxPulse)&&!reduced.matches){
  const ns='http://www.w3.org/2000/svg';
  const make=(tag,attrs={})=>{const el=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));return el;};
  // Draw the frame using two continuous SVG paths instead of four animated masks.
@@ -472,7 +472,7 @@ if(mobileEffects&&!reduced.matches){
  function begin(){if(released)return;released=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{
  document.addEventListener('animationstart',event=>{
   const name=event.animationName;
-  if(!mobileEffects&&(name==='intro-logo'||name==='intro-menu'))document.getElementById(name+'-sweep')?.beginElement?.();
+  if(!mobileEffects&&!firefoxPulse&&(name==='intro-logo'||name==='intro-menu'))document.getElementById(name+'-sweep')?.beginElement?.();
  });
  root.classList.replace('intro-wait','intro-play');
  setTimeout(()=>root.classList.remove('intro-play'),2340);

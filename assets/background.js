@@ -4,6 +4,7 @@ let morphReady=false;
 // A connected mouse takes precedence over touchscreen capabilities or a narrow window.
 const desktopPointer=matchMedia('(any-pointer: fine)').matches&&matchMedia('(any-hover: hover)').matches;
 const mobileEffects=!desktopPointer&&(matchMedia('(pointer: coarse)').matches||matchMedia('(any-pointer: coarse)').matches||navigator.maxTouchPoints>0);
+const firefoxDesktop=!mobileEffects&&/Firefox\/\d+/i.test(navigator.userAgent);
 document.documentElement.dataset.effectsMode=mobileEffects?'mobile':'desktop';
 const mobileLowPower=mobileEffects&&(navigator.deviceMemory<=2||navigator.hardwareConcurrency<=2||navigator.connection?.saveData);
 let mobileQuality=mobileLowPower?0:1;
@@ -62,9 +63,9 @@ try{
  let prev=-100;const start=performance.now();let epoch=Date.now();try{const saved=Number(sessionStorage.getItem("vidrata-gradient-epoch"));if(saved>0&&saved<=epoch)epoch=saved;else sessionStorage.setItem("vidrata-gradient-epoch",String(epoch))}catch(e){}
  let gradientTimer=0,slowFrames=0,lastTick=0;
  function morph(now){
-  if(document.hidden&&mobileEffects)return;
-  const interval=mobileEffects?1000/(mobileQuality===1?24:12):33;
-  const loading=mobileEffects&&(document.documentElement.classList.contains("intro-wait")||document.documentElement.classList.contains("intro-play"));
+  if(document.hidden&&(mobileEffects||firefoxDesktop))return;
+  const interval=mobileEffects?1000/(mobileQuality===1?24:12):firefoxDesktop?42:33;
+  const loading=(mobileEffects||firefoxDesktop)&&(document.documentElement.classList.contains("intro-wait")||document.documentElement.classList.contains("intro-play"));
   if((!loading||!morphReady)&&now-prev>=interval-1){
    mg.uniform1f(clock,backgroundReduced.matches?0:Math.max(0,(performance.timeOrigin+now-epoch)/1000));
    mg.drawArrays(mg.TRIANGLE_STRIP,0,4);prev=now;morphVersion++;
@@ -76,11 +77,11 @@ try{
   }
   lastTick=now;
   if(!backgroundReduced.matches&&(!mobileEffects||mobileQuality!==0)){
-   if(mobileEffects)gradientTimer=setTimeout(()=>requestAnimationFrame(morph),Math.max(0,interval-12));
+   if(mobileEffects||firefoxDesktop)gradientTimer=setTimeout(()=>requestAnimationFrame(morph),Math.max(0,interval-12));
    else requestAnimationFrame(morph);
   }
  }
- document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(gradientTimer);lastTick=0;}else if(mobileEffects&&!backgroundReduced.matches){clearTimeout(gradientTimer);requestAnimationFrame(morph);}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(gradientTimer);lastTick=0;}else if((mobileEffects||firefoxDesktop)&&!backgroundReduced.matches){clearTimeout(gradientTimer);requestAnimationFrame(morph);}});
  morph(start);
 }catch(err){morphCanvas.style.display='none';}
 
