@@ -31,7 +31,7 @@ const composite=document.querySelector('.portrait-composite');let compositeCtx=f
 if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1;breakCanvas.height=1;breakCanvas.style.display="none";canvas.style.display="none";}
 function composePortrait(){
  // The existing pre-combined fallback already includes both tinted lenses. Only composite when a lens actually breaks.
- if(firefoxPulse&&!states.some(st=>st.broken))return;
+ if(firefoxPulse)return;
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
  if(!compositeCtx)compositeCtx=composite.getContext('2d');
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
@@ -46,10 +46,11 @@ function initGlass(){
 if(!bc)bc=breakCanvas.getContext('2d');
 const hitMask=document.createElement('canvas');hitMask.width=W;hitMask.height=H;const hc=hitMask.getContext('2d',{willReadFrequently:true});
 const bufferScale=mobileEffects?1:2;
-const cracks=document.createElement('canvas');cracks.width=W*bufferScale;cracks.height=H*bufferScale;const cc=cracks.getContext('2d');bc.scale(bufferScale,bufferScale);cc.scale(bufferScale,bufferScale);
-const shardGlass=document.createElement('canvas');shardGlass.width=W*bufferScale;shardGlass.height=H*bufferScale;const sg=shardGlass.getContext('2d');
+const cracks=firefoxPulse?null:document.createElement('canvas');if(cracks){cracks.width=W*bufferScale;cracks.height=H*bufferScale;}const cc=firefoxPulse?bc:cracks.getContext('2d');bc.scale(bufferScale,bufferScale);if(!firefoxPulse)cc.scale(bufferScale,bufferScale);
+const shardGlass=firefoxPulse?null:document.createElement('canvas');if(shardGlass){shardGlass.width=W*bufferScale;shardGlass.height=H*bufferScale;}const sg=shardGlass?.getContext('2d');
+let hitAlpha=null;
 let maskReady=false,breakFrame=0,audioCtx;
-function prepareMask(){hc.clearRect(0,0,W,H);hc.drawImage(lensOverlay,0,0,W,H);sg.clearRect(0,0,W*bufferScale,H*bufferScale);sg.drawImage(lensOverlay,0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-in';sg.fillStyle='rgba(146,40,51,.33)';sg.fillRect(0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-over';maskReady=true;}
+function prepareMask(){hc.clearRect(0,0,W,H);hc.drawImage(lensOverlay,0,0,W,H);if(firefoxPulse)hitAlpha=hc.getImageData(0,0,W,H).data;else{sg.clearRect(0,0,W*bufferScale,H*bufferScale);sg.drawImage(lensOverlay,0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-in';sg.fillStyle='rgba(146,40,51,.33)';sg.fillRect(0,0,W*bufferScale,H*bufferScale);sg.globalCompositeOperation='source-over';}maskReady=true;}
 if(lensOverlay.complete&&lensOverlay.naturalWidth)prepareMask();else lensOverlay.addEventListener('load',prepareMask,{once:true});
 const glassRecording=new Audio(effectAsset('glass-break-trimmed.wav'));glassRecording.preload='auto';glassRecording.volume=.324;
 let glassBuffer=null;
@@ -67,7 +68,7 @@ function glassSound(){
  }
  glassRecording.currentTime=0;glassRecording.play().catch(()=>{});
 }
-function hideBroken(){const clip=states[0].broken?(states[1].broken?'inset(0 100% 0 0)':'inset(0 0 0 50%)'):(states[1].broken?'inset(0 50% 0 0)':'none');lensOverlay.style.clipPath=clip;reflection.style.clipPath=clip;composePortrait();}
+function hideBroken(){const clip=states[0].broken?(states[1].broken?'inset(0 100% 0 0)':'inset(0 0 0 50%)'):(states[1].broken?'inset(0 50% 0 0)':'none');lensOverlay.style.clipPath=clip;reflection.style.clipPath=clip;if(firefoxPulse){portrait.style.visibility='visible';lensOverlay.style.visibility='visible';document.querySelector('.portrait-fallback').style.visibility='hidden';composite.style.visibility='hidden';}else composePortrait();}
 function addCrack(st,x,y){
  const angle=Math.random()*Math.PI*2;
  for(let k=0;k<2;k++){
@@ -83,7 +84,7 @@ function cutCell(poly,a,b){
 }
 function shatter(i,x,y){
  const st=states[i];st.broken=true;st.lines=[];hideBroken();glassSound();
- if(!reduced.matches){
+ if(!reduced.matches&&!firefoxPulse){
  const [cx,cy]=lensCenters[i],seeds=[];
  const rows=mobileEffects?3:5,cols=mobileEffects?5:7;for(let row=0;row<rows;row++)for(let col=0;col<cols;col++)seeds.push([cx-60+col*120/(cols-1)+(Math.random()-.5)*17,cy-42+row*84/(rows-1)+(Math.random()-.5)*16]);
  for(const a of seeds){let poly=[[cx-75,cy-58],[cx+75,cy-58],[cx+75,cy+58],[cx-75,cy+58]];
@@ -94,29 +95,36 @@ function shatter(i,x,y){
  }
  }
 }
-function animateFirefoxShards(st){
+// Pre-rasterized transparent shard sprites: no canvas copies or readbacks at impact.
+const shardTiles=[[[397,345,32,38,0,0],[419,345,33,30,66,0],[446,345,29,33,134,0],[461,345,32,32,194,0],[362,367,34,25,260,0],[383,374,32,25,330,0],[409,366,23,27,396,0],[426,366,29,27,444,0],[448,372,29,32,504,0],[465,373,27,23,564,0],[481,372,27,28,620,0],[362,389,31,28,676,0],[389,394,28,24,740,0],[410,390,22,27,798,0],[429,387,25,29,844,0],[444,397,31,28,896,0],[469,391,28,23,960,0],[490,378,24,32,0,78],[382,412,27,27,50,78],[402,412,23,31,106,78],[420,411,27,30,154,78],[442,414,29,30,210,78],[466,409,27,27,270,78],[410,431,28,32,326,78],[425,436,32,27,384,78],[452,434,27,29,450,78],[465,430,28,33,506,78]],[[555,342,27,36,564,78],[571,342,26,34,620,78],[592,342,31,28,674,78],[617,342,27,37,738,78],[514,367,32,29,794,78],[538,362,28,30,860,78],[553,374,33,24,918,78],[578,364,29,28,0,154],[601,360,19,34,60,154],[614,360,25,35,100,154],[632,370,34,26,152,154],[531,385,27,25,222,154],[551,393,32,28,278,154],[580,387,37,25,344,154],[590,395,27,24,420,154],[614,388,32,34,476,154],[638,387,28,29,542,154],[514,402,32,31,600,154],[535,406,29,29,666,154],[559,413,29,35,726,154],[572,402,26,30,786,154],[591,415,28,20,840,154],[609,398,28,33,898,154],[550,426,34,34,0,226],[579,425,27,32,70,226],[581,432,34,28,126,226],[608,428,31,32,196,226]]];
+const shardAtlas=firefoxPulse?new Image():null;
+if(shardAtlas){shardAtlas.src=effectAsset('firefox-glass-shards.png');shardAtlas.decode?.().catch(()=>{});}
+function animateFirefoxShards(i){
  const layer=breakCanvas.parentElement,rect=breakCanvas.getBoundingClientRect();
- for(const q of st.shards){
- const xs=q.poly.map(p=>p[0]),ys=q.poly.map(p=>p[1]),x=Math.floor(Math.min(...xs))-1,y=Math.floor(Math.min(...ys))-1,w=Math.ceil(Math.max(...xs))-x+1,h=Math.ceil(Math.max(...ys))-y+1;
- const sprite=document.createElement('canvas');sprite.width=w*2;sprite.height=h*2;const c=sprite.getContext('2d');c.scale(2,2);c.translate(-x,-y);
- c.beginPath();q.poly.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.clip();c.drawImage(shardGlass,0,0,W,H);
- c.globalCompositeOperation='source-atop';const g=c.createLinearGradient(q.mx-12,q.my-15,q.mx+15,q.my+12);g.addColorStop(0,'rgba(255,225,230,.28)');g.addColorStop(.48,'rgba(255,218,225,0)');g.addColorStop(1,'rgba(255,220,225,.18)');c.fillStyle=g;c.fillRect(x,y,w,h);c.strokeStyle='rgba(255,218,225,.31)';c.lineWidth=.65;c.stroke();
- Object.assign(sprite.style,{position:'absolute',left:(x/W*100)+'%',top:(y/H*100)+'%',width:(w/W*100)+'%',height:(h/H*100)+'%',pointerEvents:'none',zIndex:breakCanvas.style.zIndex||'4',transformOrigin:'center'});
- // Wrapper shares the exact dimensions and position of the glass canvas.
- const wrapper=document.createElement('div');Object.assign(wrapper.style,{position:'absolute',left:breakCanvas.offsetLeft+'px',top:breakCanvas.offsetTop+'px',width:breakCanvas.offsetWidth+'px',height:breakCanvas.offsetHeight+'px',pointerEvents:'none',zIndex:'5'});wrapper.append(sprite);layer.append(wrapper);
- const frames=Array.from({length:8},(_,i)=>{const t=1.3*i/7;return {offset:i/7,transform:'translate('+q.vx*t*rect.width/W+'px,'+(q.vy*t+330*t*t)*rect.height/H+'px) rotate('+q.rot*t+'rad)',opacity:1-Math.max(0,(t-.9)/.4)};});
- sprite.animate(frames,{duration:1300,delay:Math.max(0,q.start-performance.now()),fill:'both'}).finished.then(()=>wrapper.remove(),()=>wrapper.remove());
- }st.shards=[];
+ const scaleX=rect.width/W,scaleY=rect.height/H;
+ const wrapper=document.createElement('div');Object.assign(wrapper.style,{position:'absolute',left:breakCanvas.offsetLeft+'px',top:breakCanvas.offsetTop+'px',width:breakCanvas.offsetWidth+'px',height:breakCanvas.offsetHeight+'px',pointerEvents:'none',zIndex:'5'});
+ const animations=[];
+ for(const [x,y,w,h,ax,ay] of shardTiles[i]){
+ const sprite=document.createElement('div');
+ Object.assign(sprite.style,{position:'absolute',left:x/W*100+'%',top:y/H*100+'%',width:w/W*100+'%',height:h/H*100+'%',pointerEvents:'none',backgroundImage:'url("'+effectAsset('firefox-glass-shards.png')+'")',backgroundRepeat:'no-repeat',backgroundSize:1024/(w*2)*100+'% '+1024/(h*2)*100+'%',backgroundPosition:(ax/(1024-w*2)*100)+'% '+(ay/(1024-h*2)*100)+'%',transformOrigin:'center'});
+ wrapper.append(sprite);
+ const vx=(Math.random()-.5)*16,vy=12+Math.random()*30,rot=(Math.random()-.5)*1.6;
+ const frames=Array.from({length:8},(_,j)=>{const t=1.3*j/7;return {offset:j/7,transform:'translate('+vx*t*scaleX+'px,'+(vy*t+330*t*t)*scaleY+'px) rotate('+rot*t+'rad)',opacity:1-Math.max(0,(t-.9)/.4)};});
+ animations.push({sprite,frames,delay:Math.random()*70});
+ }
+ layer.append(wrapper);
+ for(const a of animations)a.sprite.animate(a.frames,{duration:1300,delay:a.delay,fill:'both'});
+ setTimeout(()=>wrapper.remove(),1450);
 }
 
 function drawBreak(now){
- breakFrame=0;bc.clearRect(0,0,W,H);cc.clearRect(0,0,W,H);
+ breakFrame=0;bc.clearRect(0,0,W,H);if(!firefoxPulse)cc.clearRect(0,0,W,H);
  for(const st of states){if(st.broken)continue;for(const line of st.lines){
  const {pts,width}=line;function trace(dx,dy){cc.beginPath();pts.forEach(([x,y],i)=>i?cc.lineTo(x+dx,y+dy):cc.moveTo(x+dx,y+dy));}
  cc.lineJoin='round';cc.lineCap='round';trace(.24,.30);cc.strokeStyle='rgba(12,9,9,.42)';cc.lineWidth=width+.25;cc.stroke();
  trace(-.14,-.18);cc.strokeStyle='rgba(255,240,232,.28)';cc.lineWidth=width;cc.stroke();
  }}
- cc.globalCompositeOperation='destination-in';cc.drawImage(lensOverlay,0,0,W,H);cc.globalCompositeOperation='source-over';bc.drawImage(cracks,0,0,W,H);
+ cc.globalCompositeOperation='destination-in';cc.drawImage(lensOverlay,0,0,W,H);cc.globalCompositeOperation='source-over';if(firefoxPulse)return;bc.drawImage(cracks,0,0,W,H);
  let moving=false;
  for(const st of states){st.shards=st.shards.filter(q=>now-q.start<1300);for(const q of st.shards){moving=true;const t=Math.max(0,(now-q.start)/1000);bc.save();bc.globalAlpha=1-Math.max(0,(t-.9)/.4);bc.translate(q.mx+q.vx*t,q.my+q.vy*t+330*t*t);bc.rotate(q.rot*t);bc.translate(-q.mx,-q.my);bc.beginPath();q.poly.forEach(([x,y],i)=>i?bc.lineTo(x,y):bc.moveTo(x,y));bc.closePath();bc.clip();bc.drawImage(shardGlass,0,0,W,H);
  const glint=bc.createLinearGradient(q.mx-12,q.my-15,q.mx+15,q.my+12);
@@ -127,17 +135,17 @@ function drawBreak(now){
 site.addEventListener('pointerdown',e=>{
  if(!maskReady||panel.classList.contains('open')||e.target.closest('button,a,.glass-menu,.frame-brand'))return;
  const r=portrait.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
- if(x<0||x>=W||y<0||y>=H||hc.getImageData(Math.floor(x),Math.floor(y),1,1).data[3]<96)return;
+ if(x<0||x>=W||y<0||y>=H||(firefoxPulse?hitAlpha?.[(Math.floor(y)*W+Math.floor(x))*4+3]||0:hc.getImageData(Math.floor(x),Math.floor(y),1,1).data[3])<96)return;
  const i=x<W/2?0:1,st=states[i];if(st.broken)return;
  glassHits.add(e);
- st.hits++;if(st.hits>=6){shatter(i,x,y);if(firefoxPulse)animateFirefoxShards(st);}else addCrack(st,x,y);
+ st.hits++;if(st.hits>=6){shatter(i,x,y);if(firefoxPulse)animateFirefoxShards(i);}else addCrack(st,x,y);
  if(!breakFrame)breakFrame=requestAnimationFrame(drawBreak);
 },firefoxPulse);
 
 }
 if(!mobileEffects){
  if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
-  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')){watch.disconnect();setTimeout(initGlass,300);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
+  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){watch.disconnect();setTimeout(initGlass,0);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
  }else initGlass();
 }
 if(firefoxPulse){
