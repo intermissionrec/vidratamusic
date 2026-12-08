@@ -115,6 +115,7 @@ site.addEventListener('pointerdown',e=>{
 });
 
 }
+const firefoxPulse=!mobileEffects&&/Firefox\/\d+/i.test(navigator.userAgent);
 const gl=mobileEffects?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false});
 if(!mobileEffects&&!gl)console.warn('VIDRATA: WebGL unavailable for desktop pulse effects');
 if(gl){
@@ -201,6 +202,41 @@ if(gl){
  color=(color*hoverAlpha+pulseColor*pulseAlpha*(1.-hoverAlpha))/max(combined,.0001);
  gl_FragColor=vec4(color,combined);
  }`;
+ // Firefox-only: preserve the active pulse, omit the retired cursor and portrait sampling.
+ if(firefoxPulse)fragment=`precision highp float;
+ uniform vec2 resolution;uniform vec4 rect,bgRect;
+ uniform sampler2D backdrop,inkLight;uniform vec4 pulses[6];
+ vec3 backgroundAt(vec2 p){
+ vec3 bg=texture2D(backdrop,clamp((p-bgRect.xy)/bgRect.zw,0.,1.)).rgb;
+ vec4 ink=texture2D(inkLight,clamp(p/resolution,0.,1.));
+ bg=mix(bg,1.-(1.-bg)*(1.-ink.rgb),ink.a);
+ return bg;
+ }
+ void main(){
+ vec2 p=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y);
+ vec2 uv=(p-rect.xy)/rect.zw;
+ float bandWidth=max(7.,rect.z*.015);
+ float pulseBand=0.;float pulseRim=0.;vec2 displacement=vec2(0.);
+ for(int k=0;k<6;k++){
+   vec4 pulse=pulses[k];
+   if(pulse.w<=0.)continue;
+   vec2 delta=p-pulse.xy;
+   float wavePosition=(length(delta)-pulse.z)/bandWidth;
+   float band=exp(-wavePosition*wavePosition*1.6)*pulse.w;
+   float rimDistance=(wavePosition+.65)*3.2;
+   float edge=exp(-rimDistance*rimDistance)*pulse.w;
+   pulseBand+=band;pulseRim+=edge;
+   displacement+=normalize(delta+vec2(.0001))*sin(wavePosition*2.0)*band*.105;
+ }
+ pulseBand=clamp(pulseBand,0.,1.);pulseRim=clamp(pulseRim,0.,1.);
+ if(pulseBand+pulseRim<.001){gl_FragColor=vec4(0.);return;}
+ vec2 pulseUV=uv+clamp(displacement,vec2(-.085),vec2(.085));
+ vec3 pulsePx=backgroundAt(rect.xy+pulseUV*rect.zw);
+ vec3 pulseColor=mix(pulsePx,vec3(.83),clamp(pulseRim*.16,0.,1.));
+ float pulseAlpha=smoothstep(.015,.30,pulseBand);
+ gl_FragColor=vec4(pulseColor*pulseAlpha/max(pulseAlpha,.0001),pulseAlpha);
+ }`;
+
  if(mobileEffects){
   // The cursor blob was retired: remove its unused per-pixel branch on touch devices.
   fragment=fragment.replace('for(int j=-2;j<=2;j++){for(int i=-2;i<=2;i++){edge=min(edge,texture2D(photo,uv+vec2(float(i),float(j))*px*1.25).a);}}','edge=min(edge,texture2D(photo,uv+vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv-vec2(px.x,0.)).a);edge=min(edge,texture2D(photo,uv+vec2(0.,px.y)).a);edge=min(edge,texture2D(photo,uv-vec2(0.,px.y)).a);');
@@ -223,14 +259,14 @@ if(gl){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.uniform1i(uniforms.lensMask,2);gl.activeTexture(gl.TEXTURE0);
  const lensImage=document.querySelector('.lens-tint');
  function uploadLens(){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,lensTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lensImage);gl.activeTexture(gl.TEXTURE0);}
- if(lensImage.complete&&lensImage.naturalWidth)uploadLens();else lensImage.addEventListener('load',uploadLens,{once:true});
+ if(!firefoxPulse){if(lensImage.complete&&lensImage.naturalWidth)uploadLens();else lensImage.addEventListener('load',uploadLens,{once:true});}
  const bgImage=new Image();const bgTex=gl.createTexture();
  let bgReady=false,photoReady=false,ready=false;
  function uploadBg(){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bgTex);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bgImage);gl.uniform1i(uniforms.backdrop,1);gl.activeTexture(gl.TEXTURE0);bgReady=true;ready=photoReady&&bgReady;if(ready)requestAnimationFrame(()=>wake());}
  bgImage.onload=uploadBg;bgImage.src=effectAsset('gradient-red-initial.jpg');
- function upload(){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,composite);photoReady=true;ready=photoReady&&bgReady;if(ready)requestAnimationFrame(()=>wake());}
+ function upload(){if(!firefoxPulse){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,composite);}photoReady=true;ready=photoReady&&bgReady;if(ready)requestAnimationFrame(()=>wake());}
  composite.addEventListener('portraitupdated',upload);if(composite.parentElement.classList.contains('composited'))upload();
  const portraitGroup=document.querySelector('.portrait-exposure');
  let frame=0,pulseStates=[],lastClick=-Infinity;
