@@ -1,4 +1,4 @@
-const backgroundReduced=matchMedia('(prefers-reduced-motion: reduce)');
+const backgroundReduced={matches:false};
 const morphCanvas=document.querySelector('#gradient-morph');
 let morphReady=false;
 // A connected mouse takes precedence over touchscreen capabilities or a narrow window.

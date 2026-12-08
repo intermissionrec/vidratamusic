@@ -6,7 +6,7 @@ if(window.VidrataLocalTextures){
   if(window.VidrataLocalTextures[name])img.src=window.VidrataLocalTextures[name];
  }
 }
-const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const reduced={matches:false};
 const canvas=document.querySelector('#mercury'),portrait=document.querySelector('.original');
 // Continuously deform luminous contours, with grain fixed to texture coordinates.
 const reflection=document.querySelector('.lens-reflection');

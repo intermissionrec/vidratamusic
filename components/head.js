@@ -24,6 +24,6 @@ try{
 }catch(e){try{firstSiteVisit=!document.referrer||new URL(document.referrer).origin!==location.origin}catch(e){}}
 
 if(document.documentElement.dataset.route==='home'&&(location.hash==='#music'||location.hash==='#about'))location.replace(new URL(location.hash.slice(1)+'/',headRoot).href);
-if(document.documentElement.dataset.route==='home'&&(firstSiteVisit||isHomeReload)&&!document.documentElement.classList.contains('route-arriving')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('intro-wait');setTimeout(()=>document.documentElement.classList.remove('intro-wait'),4000)}
-if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!document.documentElement.classList.contains('intro-wait'))document.documentElement.classList.add('route-arriving');
+if(document.documentElement.dataset.route==='home'&&(firstSiteVisit||isHomeReload)&&!document.documentElement.classList.contains('route-arriving')){document.documentElement.classList.add('intro-wait');setTimeout(()=>document.documentElement.classList.remove('intro-wait'),4000)}
+if(!document.documentElement.classList.contains('intro-wait'))document.documentElement.classList.add('route-arriving');
 try{const frame=sessionStorage.getItem('vidrata-gradient-frame');if(frame&&frame.startsWith('data:image/jpeg;base64,'))document.documentElement.style.setProperty('--gradient-fallback','url("'+frame+'")')}catch(e){}

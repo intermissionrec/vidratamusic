@@ -11,7 +11,6 @@ function navigateTo(link){
  const url=new URL(link,location.href);
  if(url.pathname===location.pathname&&url.search===location.search)return;
  clearTimeout(routeTimer);
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){saveGradientFrame();location.assign(url.href);return}
  try{sessionStorage.setItem('vidrata-route-arrival',(/(?:^|\/)(music|about)(?:\.html|\/)?$/.exec(url.pathname)||[])[1]||'home')}catch(e){}
  site.classList.add('page-changing','page-out');
  routeTimer=setTimeout(()=>{saveGradientFrame();location.assign(url.href)},140);
