@@ -11,12 +11,18 @@ let mobileQuality=mobileLowPower?0:1;
 let morphVersion=0;
 const gradientW=mobileEffects?720:2160,gradientH=mobileEffects?480:1440;
 if(firefoxDesktop&&document.querySelector('.original')){
-function initFirefoxGradient(){
+ const workerURL=new URL('firefox-texture-worker.js',document.currentScript.src);
+ let worker=null,workerID=0;const jobs=new Map();
+ try{worker=new Worker(workerURL);worker.onmessage=({data})=>{const j=jobs.get(data.id);if(j){jobs.delete(data.id);data.error?j.reject(Error(data.error)):j.resolve(data.buffer);}};worker.onerror=()=>{for(const j of jobs.values())j.reject(Error('Texture worker unavailable'));jobs.clear();worker?.terminate();worker=null;};}catch(e){}
+ function textureJob(kind,args){return new Promise((resolve,reject)=>{if(!worker){reject(Error('Texture worker unavailable'));return;}const id=++workerID;jobs.set(id,{resolve,reject});worker.postMessage({id,kind,...args});});}
+ const noiseJob=textureJob('noise',{width:gradientW,height:gradientH}).catch(()=>null);
+ const yieldFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
+ async function initFirefoxGradient(){
 try{
  const mg=morphCanvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false});
  if(!mg)throw Error('WebGL unavailable');
  morphCanvas.width=gradientW;morphCanvas.height=gradientH;
- const compile=(type,source)=>{const sh=mg.createShader(type);mg.shaderSource(sh,source);mg.compileShader(sh);if(!mg.getShaderParameter(sh,mg.COMPILE_STATUS))throw Error(mg.getShaderInfoLog(sh));return sh};
+ const compile=(type,source)=>{const sh=mg.createShader(type);mg.shaderSource(sh,source);mg.compileShader(sh);return sh};
  const pr=mg.createProgram();
  mg.attachShader(pr,compile(mg.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
  mg.attachShader(pr,compile(mg.FRAGMENT_SHADER,`precision highp float;
@@ -82,18 +88,28 @@ try{
  }}}
  gl_FragColor=vec4(bg,1.);
  }`));
- mg.linkProgram(pr);if(!mg.getProgramParameter(pr,mg.LINK_STATUS))throw Error(mg.getProgramInfoLog(pr));mg.useProgram(pr);
+ const parallel=mg.getExtension('KHR_parallel_shader_compile');
+ mg.linkProgram(pr);mg.flush();
+ if(parallel){while(!mg.getProgramParameter(pr,parallel.COMPLETION_STATUS_KHR))await new Promise(r=>setTimeout(r,30));}
+ else await new Promise(r=>setTimeout(r,650));
+ if(!mg.getProgramParameter(pr,mg.LINK_STATUS))throw Error(mg.getProgramInfoLog(pr));mg.useProgram(pr);
+ await yieldFrame();
  const buf=mg.createBuffer();mg.bindBuffer(mg.ARRAY_BUFFER,buf);mg.bufferData(mg.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),mg.STATIC_DRAW);
  const pos=mg.getAttribLocation(pr,'p');mg.enableVertexAttribArray(pos);mg.vertexAttribPointer(pos,2,mg.FLOAT,false,0,0);
  // A single full-size random texture: no coordinate hash, tiling or repeated pattern.
- const grainBytes=new Uint8Array(gradientW*gradientH);
+ const noiseResult=await noiseJob;let grainBytes;
+ if(noiseResult)grainBytes=new Uint8Array(noiseResult);else{
+ grainBytes=new Uint8Array(gradientW*gradientH);
  // Precalculate the two Box-Muller terms once, rather than evaluating
  // millions of logarithms and cosines during each document startup.
  const radius=new Float64Array(65536), cosine=new Float64Array(65536);
  for(let i=0;i<65536;i++){radius[i]=Math.sqrt(-2*Math.log((i+1)/65537));cosine[i]=Math.cos(2*Math.PI*i/65536);}
  let seed=0x74a6b32d;
  function nextNoise(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed&65535;}
- for(let i=0;i<grainBytes.length;i++){const u=nextNoise(),v=nextNoise();grainBytes[i]=Math.round(Math.max(0,Math.min(255,128+19*radius[u]*cosine[v])));}
+ for(let i=0;i<grainBytes.length;i++){if(i&&i%262144===0)await yieldFrame();const u=nextNoise(),v=nextNoise();grainBytes[i]=Math.round(Math.max(0,Math.min(255,128+19*radius[u]*cosine[v])));}
+
+ }
+ await yieldFrame();
  const noiseTex=mg.createTexture();mg.activeTexture(mg.TEXTURE0);mg.bindTexture(mg.TEXTURE_2D,noiseTex);
  mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_MIN_FILTER,mg.NEAREST);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_MAG_FILTER,mg.NEAREST);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_WRAP_S,mg.CLAMP_TO_EDGE);mg.texParameteri(mg.TEXTURE_2D,mg.TEXTURE_WRAP_T,mg.CLAMP_TO_EDGE);
  mg.texImage2D(mg.TEXTURE_2D,0,mg.LUMINANCE,gradientW,gradientH,0,mg.LUMINANCE,mg.UNSIGNED_BYTE,grainBytes);mg.uniform1i(mg.getUniformLocation(pr,'filmNoise'),0);
@@ -105,9 +121,13 @@ try{
  const songs=["МИНАЛИ","BANDOLERO","БЕЛЯ","MOVIE","PICK UP THE PHONE","LEGACY","КЪСИ ДЪЛГИ","В.О.М.У.","ВАДЯ ЛЕВ","САМОЛЕТЕН РЕЖИМ","GTA","LEGATO","MONEY $$$","ДОБРИ","WOW","IG МОДЕЛИ","СМЕТКАТА"];
  const atlasReady=new Set(),tileW=768,tileH=384;
  let atlasAllocated=false;
- function prepareTitle(i){
- if(atlasReady.has(i))return;
+ const titleJobs=new Map();
+ function prepareTitle(i){if(atlasReady.has(i))return Promise.resolve();if(titleJobs.has(i))return titleJobs.get(i);const work=buildTitle(i).finally(()=>titleJobs.delete(i));titleJobs.set(i,work);return work;}
+ async function buildTitle(i){
+ const pixels=await textureJob('title',{title:songs[i],tileW,tileH}).catch(()=>null);
+ await yieldFrame();
  if(!atlasAllocated){mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texImage2D(mg.TEXTURE_2D,0,mg.RGBA,tileW*4,tileH*5,0,mg.RGBA,mg.UNSIGNED_BYTE,null);mg.activeTexture(mg.TEXTURE0);atlasAllocated=true;}
+ let core;if(pixels)core=new ImageData(new Uint8ClampedArray(pixels),tileW,tileH);else{
  const g=document.createElement('canvas');g.width=tileW;g.height=tileH;const c=g.getContext('2d',{willReadFrequently:true});
  c.font='italic 900 160px Arial';const m=c.measureText(songs[i]),cap=c.measureText('H').actualBoundingBoxAscent||116;
  const left=m.actualBoundingBoxLeft,right=m.actualBoundingBoxRight,scale=tileH*.78/cap;
@@ -115,16 +135,17 @@ try{
  const tmp=document.createElement('canvas');tmp.width=tileW;tmp.height=tileH;const tc=tmp.getContext('2d',{willReadFrequently:true});
  tc.filter='blur(5.5px)';tc.drawImage(g,0,0);tc.filter='none';
  const soft=tc.getImageData(0,0,tileW,tileH);tc.clearRect(0,0,tileW,tileH);tc.filter='blur(1.15px)';tc.drawImage(g,0,0);tc.filter='none';
- const core=tc.getImageData(0,0,tileW,tileH);
+ core=tc.getImageData(0,0,tileW,tileH);
  for(let j=0;j<core.data.length;j+=4){core.data[j]=core.data[j+3];core.data[j+1]=soft.data[j+3];core.data[j+2]=0;core.data[j+3]=255;}
+}
  mg.activeTexture(mg.TEXTURE1);mg.bindTexture(mg.TEXTURE_2D,atlasTex);mg.texSubImage2D(mg.TEXTURE_2D,0,(i%4)*tileW,Math.floor(i/4)*tileH,mg.RGBA,mg.UNSIGNED_BYTE,core);mg.activeTexture(mg.TEXTURE0);atlasReady.add(i);
  }
  const queue=[],pv=new Float32Array(16),ids=new Float32Array(4),tr=new Float32Array(4),fa=new Float32Array(4);
- let song=0,quality=0,desktopSlow=0,raf=0;
- window.VidrataBackdrop={pulse(x,y,band){if(mobileEffects)return;const id=song++%songs.length;prepareTitle(id);queue.push({x,y,band,start:performance.now(),id});if(queue.length>4)queue.shift();clearTimeout(gradientTimer);if(!raf)raf=requestAnimationFrame(morph);},cancel(){queue.length=0;}};
+ let song=0,quality=0,desktopSlow=0,raf=0,pulseGeneration=0;
+ window.VidrataBackdrop={async pulse(x,y,band){if(mobileEffects)return;const id=song++%songs.length,gen=pulseGeneration;await prepareTitle(id);if(gen!==pulseGeneration||document.hidden)return;queue.push({x,y,band,start:performance.now(),id});if(queue.length>4)queue.shift();clearTimeout(gradientTimer);if(!raf)raf=requestAnimationFrame(morph);},cancel(){pulseGeneration++;queue.length=0;}};
  // Warm one title per idle period after the intro, never during it.
- let warm=0;function warmTitle(){if(document.hidden||queue.length||document.documentElement.classList.contains('intro-play')){setTimeout(warmTitle,500);return;}if(warm<songs.length){prepareTitle(warm++);setTimeout(()=>{if('requestIdleCallback'in window)requestIdleCallback(warmTitle);else warmTitle();},250);}}
- setTimeout(warmTitle,3200);
+ let warm=0;async function warmTitle(){if(document.hidden||queue.length||document.documentElement.classList.contains('intro-play')){setTimeout(warmTitle,500);return;}if(warm<songs.length){await prepareTitle(warm++);setTimeout(()=>{if('requestIdleCallback'in window)requestIdleCallback(warmTitle);else warmTitle();},250);}}
+ setTimeout(warmTitle,50);
  const clock=mg.getUniformLocation(pr,'t');mg.uniform2f(mg.getUniformLocation(pr,'size'),gradientW,gradientH);mg.viewport(0,0,gradientW,gradientH);
  let prev=-100;const start=performance.now();let epoch=Date.now();try{const saved=Number(sessionStorage.getItem("vidrata-gradient-epoch"));if(saved>0&&saved<=epoch)epoch=saved;else sessionStorage.setItem("vidrata-gradient-epoch",String(epoch))}catch(e){}
  let gradientTimer=0,slowFrames=0,lastTick=0;

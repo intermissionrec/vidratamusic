@@ -135,7 +135,7 @@ site.addEventListener('pointerdown',e=>{
 }
 if(!mobileEffects){
  if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
-  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){watch.disconnect();setTimeout(()=>{composePortrait();initGlass();},0);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
+  const root=document.documentElement;const watch=new MutationObserver(()=>{if(!root.classList.contains('intro-wait')&&!root.classList.contains('intro-play')){watch.disconnect();setTimeout(initGlass,120);setTimeout(composePortrait,350);}});watch.observe(root,{attributes:true,attributeFilter:['class']});
  }else initGlass();
 }
 if(firefoxPulse){
@@ -525,7 +525,7 @@ if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
  const root=document.documentElement;if(!root.classList.contains('intro-wait'))return;
  const imgReady=img=>img.decode?img.decode().catch(()=>{}):new Promise(resolve=>{if(img.complete)return resolve();img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true})});
  const backdrop=new Image();backdrop.src=effectAsset('gradient-red-initial.jpg');
- const assets=[...document.querySelectorAll('.original,.lens-tint,.portrait-fallback,.brand img'),backdrop];
+ const assets=[...document.querySelectorAll(firefoxPulse?'.portrait-fallback,.brand img':'.original,.lens-tint,.portrait-fallback,.brand img'),backdrop];
  let released=false;
  function begin(){if(released)return;released=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{
  document.addEventListener('animationstart',event=>{
