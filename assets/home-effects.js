@@ -27,11 +27,11 @@ document.addEventListener("visibilitychange",()=>{if(mobileEffects||firefoxPulse
 const lensOverlay=document.querySelector('.lens-tint'),breakCanvas=document.querySelector('.glass-break-layer');let bc=mobileEffects||firefoxPulse?null:breakCanvas.getContext('2d');
 const W=1024,H=683,states=[{hits:0,broken:false,lines:[],shards:[]},{hits:0,broken:false,lines:[],shards:[]}];
 const lensCenters=[[438,404],[590,401]];
-const composite=document.querySelector('.portrait-composite');let compositeCtx=firefoxPulse?null:composite.getContext('2d');
+const composite=document.querySelector('.portrait-composite');let compositeCtx=firefoxPulse||mobileEffects?null:composite.getContext('2d');
 if(mobileEffects){composite.width=1024;composite.height=683;breakCanvas.width=1;breakCanvas.height=1;breakCanvas.style.display="none";canvas.style.display="none";}
 function composePortrait(){
  // The existing pre-combined fallback already includes both tinted lenses. Only composite when a lens actually breaks.
- if(firefoxPulse)return;
+ if(firefoxPulse||mobileEffects)return;
  if(!portrait.complete||!portrait.naturalWidth||!lensOverlay.complete||!lensOverlay.naturalWidth)return;
  if(!compositeCtx)compositeCtx=composite.getContext('2d');
  const w=composite.width,h=composite.height;compositeCtx.clearRect(0,0,w,h);
@@ -39,7 +39,44 @@ function composePortrait(){
  for(let i=0;i<2;i++)if(!states[i].broken)compositeCtx.drawImage(lensOverlay,i*lensOverlay.naturalWidth/2,0,lensOverlay.naturalWidth/2,lensOverlay.naturalHeight,i*w/2,0,w/2,h);
  composite.parentElement.classList.add('composited');composite.dispatchEvent(new Event('portraitupdated'));
 }
-portrait.addEventListener('load',composePortrait);lensOverlay.addEventListener('load',composePortrait);composePortrait();
+const reliablePortrait=firefoxPulse||mobileEffects;
+const fallbackPortrait=document.querySelector('.portrait-fallback');
+let lensLayersReady=false,showBrokenPortrait=false;
+const imageReady=img=>img.complete&&img.naturalWidth>0;
+function refreshReliablePortrait(){
+ if(!reliablePortrait)return;
+ const combinedReady=imageReady(fallbackPortrait);
+ const useLayers=(!combinedReady&&imageReady(portrait))||(showBrokenPortrait&&lensLayersReady);
+ // Keep a decoded image in the scene. Avoid SVG filters on these browsers:
+ // a failed GPU filter surface can make an otherwise decoded image invisible.
+ fallbackPortrait.style.filter='none';
+ portrait.style.filter='brightness(1.10) contrast(1.10)';
+ composite.style.display='none';
+ fallbackPortrait.style.visibility=useLayers?'hidden':'visible';
+ portrait.style.visibility=useLayers?'visible':'hidden';
+ lensOverlay.style.visibility=useLayers&&imageReady(lensOverlay)?'visible':'hidden';
+ reflection.style.visibility=combinedReady||useLayers?'visible':'hidden';
+}
+if(reliablePortrait){
+ composite.parentElement.classList.remove('composited');
+ for(const img of [fallbackPortrait,portrait,lensOverlay]){
+  img.addEventListener('load',refreshReliablePortrait);
+  img.addEventListener('error',refreshReliablePortrait);
+ }
+ const decodeImage=async img=>{
+  if(img.decode){try{await img.decode()}catch(e){return false}}
+  else if(!img.complete)await new Promise(r=>{img.addEventListener('load',r,{once:true});img.addEventListener('error',r,{once:true})});
+  return imageReady(img);
+ };
+ Promise.all([decodeImage(portrait),decodeImage(lensOverlay)]).then(results=>{
+  lensLayersReady=results.every(Boolean);refreshReliablePortrait();
+ });
+ refreshReliablePortrait();
+ window.addEventListener('pageshow',refreshReliablePortrait);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshReliablePortrait()});
+}else{
+ portrait.addEventListener('load',composePortrait);lensOverlay.addEventListener('load',composePortrait);composePortrait();
+}
 
 const glassHits=new WeakSet();
 function initGlass(){
@@ -68,7 +105,7 @@ function glassSound(){
  }
  glassRecording.currentTime=0;glassRecording.play().catch(()=>{});
 }
-function hideBroken(){const clip=states[0].broken?(states[1].broken?'inset(0 100% 0 0)':'inset(0 0 0 50%)'):(states[1].broken?'inset(0 50% 0 0)':'none');lensOverlay.style.clipPath=clip;reflection.style.clipPath=clip;if(firefoxPulse){portrait.style.visibility='visible';lensOverlay.style.visibility='visible';document.querySelector('.portrait-fallback').style.visibility='hidden';composite.style.visibility='hidden';}else composePortrait();}
+function hideBroken(){const clip=states[0].broken?(states[1].broken?'inset(0 100% 0 0)':'inset(0 0 0 50%)'):(states[1].broken?'inset(0 50% 0 0)':'none');lensOverlay.style.clipPath=clip;reflection.style.clipPath=clip;if(firefoxPulse){showBrokenPortrait=true;refreshReliablePortrait();}else composePortrait();}
 function addCrack(st,x,y){
  const angle=Math.random()*Math.PI*2;
  for(let k=0;k<2;k++){
@@ -133,7 +170,7 @@ function drawBreak(now){
  if(moving)breakFrame=requestAnimationFrame(drawBreak);
 }
 site.addEventListener('pointerdown',e=>{
- if(!maskReady||panel.classList.contains('open')||e.target.closest('button,a,.glass-menu,.frame-brand'))return;
+ if((firefoxPulse&&!lensLayersReady)||!maskReady||panel.classList.contains('open')||e.target.closest('button,a,.glass-menu,.frame-brand'))return;
  const r=portrait.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
  if(x<0||x>=W||y<0||y>=H||(firefoxPulse?hitAlpha?.[(Math.floor(y)*W+Math.floor(x))*4+3]||0:hc.getImageData(Math.floor(x),Math.floor(y),1,1).data[3])<96)return;
  const i=x<W/2?0:1,st=states[i];if(st.broken)return;
@@ -535,7 +572,7 @@ if(firefoxPulse&&document.documentElement.classList.contains('intro-wait')){
  const root=document.documentElement;if(!root.classList.contains('intro-wait'))return;
  const imgReady=img=>img.decode?img.decode().catch(()=>{}):new Promise(resolve=>{if(img.complete)return resolve();img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true})});
  const backdrop=new Image();backdrop.src=effectAsset('gradient-red-initial.jpg');
- const assets=[...document.querySelectorAll(firefoxPulse?'.portrait-fallback,.brand img':'.original,.lens-tint,.portrait-fallback,.brand img'),backdrop];
+ const assets=[...document.querySelectorAll((firefoxPulse||mobileEffects)?'.portrait-fallback,.brand img':'.original,.lens-tint,.portrait-fallback,.brand img'),backdrop];
  let released=false;
  function begin(){if(released)return;released=true;requestAnimationFrame(()=>requestAnimationFrame(()=>{
  document.addEventListener('animationstart',event=>{
