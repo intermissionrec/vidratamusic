@@ -196,7 +196,8 @@
     panel.id='vd-consent-panel';trigger.setAttribute('aria-controls','vd-consent-panel');
     trigger.addEventListener('click',()=>show(true));
     const copyright=document.querySelector('.copyright');
-    if(copyright)copyright.before(trigger);
+    // The copyright group owns the existing footer reveal animation.
+    if(copyright)copyright.prepend(trigger);
     else document.querySelector('.vd-privacy-actions')?.append(trigger);
     makePlaceholders();startMedia();
     if(choice?.analytics)afterIntro(startAnalytics);
