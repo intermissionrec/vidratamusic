@@ -73,3 +73,7 @@
 }
 @keyframes vd-consent-mobile{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.vd-consent,.vd-consent *{animation:none!important;transition:none!important}}
+.music-grid .vd-media-placeholder{gap:15px;background:#0a0a0a60}
+.vd-media-placeholder p{font:12px/1.6 'Interface Mono',monospace;max-width:320px}
+.vd-media-placeholder .vd-consent-btn{background:#9b242a;border-color:#9b242a;color:#fff}
+@media(hover:hover){.vd-media-placeholder .vd-consent-btn:hover{background:#b12e35;border-color:#b12e35}}
