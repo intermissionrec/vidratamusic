@@ -77,3 +77,21 @@
 .vd-media-placeholder p{font:12px/1.6 'Interface Mono',monospace;max-width:320px}
 .vd-media-placeholder .vd-consent-btn{background:#9b242a;border-color:#9b242a;color:#fff}
 @media(hover:hover){.vd-media-placeholder .vd-consent-btn:hover{background:#b12e35;border-color:#b12e35}}
+
+/* The cookie link inherits the exact typography of INTER(MISSION). */
+.footer .copyright .vd-consent-trigger{
+ font:inherit;
+ font-synthesis:inherit;
+ letter-spacing:inherit;
+ text-transform:inherit;
+ text-align:inherit;
+ color:inherit;
+ transition:color .25s ease;
+}
+.footer .copyright .vd-consent-trigger:hover{color:#fff}
+@media(max-width:360px){
+ html[data-route="home"] .footer .copyright .vd-consent-trigger{margin-inline:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .footer .copyright .vd-consent-trigger{transition:none}
+}
