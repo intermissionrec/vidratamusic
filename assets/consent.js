@@ -78,11 +78,16 @@
     });
   }
   let panel, analyticsCheck, mediaCheck, previousFocus;
+  function setDetails(open){
+    panel.querySelector(".vd-consent-details").hidden = !open;
+    panel.querySelector(".vd-settings-toggle").setAttribute("aria-expanded",String(open));
+  }
   function show(focus=false){
     if (!panel) return;
     previousFocus = document.activeElement;
     analyticsCheck.checked = !!choice?.analytics;
     mediaCheck.checked = !!choice?.media;
+    setDetails(focus);
     panel.hidden = false;
     if(focus) analyticsCheck.focus({preventScroll:true});
   }
@@ -127,29 +132,27 @@
     panel = document.createElement('aside');
     panel.className = 'vd-consent';
     panel.hidden = true;
-    panel.setAttribute('aria-labelledby','vd-consent-title');
+    panel.setAttribute('aria-label','Настройки за бисквитки');
     panel.innerHTML = `
-      <div class="vd-consent-tab"><span aria-hidden="true">◎</span> ПОВЕРИТЕЛНОСТ</div>
       <div class="vd-consent-body">
-        <h2 id="vd-consent-title">БИСКВИТКИ</h2>
-        <p>Използваме Google Analytics, за да разберем как се използва сайтът. Вградените плеъри на YouTube и Spotify могат да използват свои бисквитки. Изборът е твой.</p>
-        <div class="vd-consent-options">
-          <label><span>Статистика <small>Google Analytics</small></span><input id="vd-analytics" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
-          <label><span>Външно съдържание <small>YouTube / Spotify</small></span><input id="vd-media" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
-        </div>
+        <p>Използваме бисквитки за статистика (Google Analytics) и за вградените плеъри на YouTube и Spotify. <a class="vd-policy-link">Политика за поверителност</a> · <button type="button" class="vd-settings-toggle" aria-expanded="false" aria-controls="vd-consent-details">Настройки</button></p>
         <div class="vd-consent-actions">
-          <button type="button" class="vd-consent-btn" data-choice="reject">ОТКАЗВАМ</button>
+          <button type="button" class="vd-consent-btn" data-choice="reject">САМО НЕОБХОДИМИТЕ</button>
           <button type="button" class="vd-consent-btn" data-choice="accept">ПРИЕМАМ ВСИЧКИ</button>
         </div>
-        <div class="vd-consent-links">
-          <a class="vd-policy-link">Политика за поверителност ↗</a>
-          <button type="button" data-choice="save">ЗАПАЗИ ИЗБОРА</button>
+        <div class="vd-consent-details" id="vd-consent-details" hidden>
+          <div class="vd-consent-options">
+            <label><span>Статистика <small>Google Analytics</small></span><input id="vd-analytics" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
+            <label><span>Външно съдържание <small>YouTube / Spotify</small></span><input id="vd-media" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
+          </div>
+          <button type="button" class="vd-consent-btn vd-save-choice" data-choice="save">ЗАПАЗИ ИЗБОРА</button>
         </div>
       </div>`;
     panel.querySelector('.vd-policy-link').href = new URL('privacy/',root).href;
     document.body.append(panel);
     analyticsCheck = panel.querySelector('#vd-analytics');
     mediaCheck = panel.querySelector('#vd-media');
+    panel.querySelector('.vd-settings-toggle').onclick=()=>setDetails(panel.querySelector('.vd-consent-details').hidden);
     panel.querySelector('[data-choice="reject"]').onclick=()=>save(false,false);
     panel.querySelector('[data-choice="accept"]').onclick=()=>save(true,true);
     panel.querySelector('[data-choice="save"]').onclick=()=>save(analyticsCheck.checked,mediaCheck.checked);
